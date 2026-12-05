@@ -390,6 +390,13 @@ dialog::backdrop{background:rgba(20,12,6,.6)}
 }
 @media (min-width:1440px){ main{max-width:1360px} }
 @media (hover:hover){ .item:hover{border-color:var(--gold)} }
+
+/* dados 3D */
+.dice3d{position:fixed;inset:0;z-index:30;pointer-events:none;opacity:0;transition:none;background:radial-gradient(ellipse 70% 55% at 50% 50%,rgba(25,14,6,.30),rgba(25,14,6,0) 100%)}
+.toast .tl>div:first-child{min-width:0;flex:1}.toast .tot{flex:none}
+.dice3d.on{pointer-events:auto;cursor:pointer}
+.dice3d canvas{display:block}
+.toast{z-index:40}
 </style>
 </head>
 <body>
@@ -3038,7 +3045,9 @@ function d20Test(label, bonus, opts = {}){
   detail += ` ${bonus >= 0 ? "+" : "−"} ${Math.abs(bonus)}`;
   if (pen) detail += ` − ${-pen} exaustão`;
   logRoll(label, total, detail);
-  showToast({ label, total, detail, crit: kept === 20, fumble: kept === 1, actions: opts.actions ? opts.actions(kept === 20) : null });
+  const glow = kept === 20 ? "crit" : kept === 1 ? "fumble" : "";
+  const dl = mode === "norm" ? [{ s:20, v:a, glow }] : [{ s:20, v:a, drop: a !== kept, glow: a === kept ? glow : "" }, { s:20, v:b, drop: a === kept, glow: a === kept ? "" : glow }];
+  dice3d.roll(dl, () => showToast({ label, total, detail, crit: kept === 20, fumble: kept === 1, actions: opts.actions ? opts.actions(kept === 20) : null }));
   return { kept, total };
 }
 // expressão: "2d6+3", "1d8 + 1d6 - 1"
@@ -3055,18 +3064,19 @@ function parseExpr(expr){
 function rollExpr(label, expr, opts = {}){
   const terms = parseExpr(expr);
   if (!terms) { showToast({ label, total: "?", detail: `Não entendi “${expr}”. Use algo como 2d6+3.` }); return; }
-  let total = 0; const parts = [];
+  let total = 0; const parts = [], dl = [];
   for (const t of terms) {
     if (t.d) {
       const n = opts.crit ? t.n * 2 : t.n; const rs = [];
       for (let i = 0; i < n; i++) rs.push(die(t.d));
+      rs.forEach(v => dl.push({ s: t.d, v }));
       const sum = rs.reduce((x, y) => x + y, 0); total += t.sign * sum;
       parts.push(`${t.sign < 0 ? "− " : parts.length ? "+ " : ""}${n}d${t.d} [${rs.join(", ")}]`);
     } else { total += t.sign * t.k; parts.push(`${t.sign < 0 ? "−" : "+"} ${t.k}`); }
   }
   const detail = (opts.crit ? "Crítico: dados dobrados. " : "") + parts.join(" ");
   logRoll(label, total, detail);
-  showToast({ label, total, detail, crit: !!opts.crit });
+  dice3d.roll(dl, () => showToast({ label, total, detail, crit: !!opts.crit }));
   return total;
 }
 
@@ -4766,6 +4776,248 @@ function wizValidate14(d, s){
   return "";
 }
 
+
+/* ================= DADOS 3D =================
+   Os resultados continuam sorteados por die(); a animação só mostra os dados rolando e parando na face sorteada. */
+const dice3d = (() => {
+  const THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+  const SIDES = [4, 6, 8, 10, 12, 20];
+  const MAX_DICE = 12;
+  let enabled = lsGet("ficha5e:dice3d", !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches));
+  let loadP = null, T = null, ready = false, failed = false;
+  let renderer, scene, camera, wrap, raf = 0, active = null, cleanupPrev = null;
+  const protos = {};   // geometria + faces por tipo de dado
+  const mats = {};     // materiais por tipo + estilo
+
+  function load(){
+    if (window.THREE) { T = window.THREE; return Promise.resolve(); }
+    if (!loadP) loadP = new Promise((res, rej) => {
+      const s = document.createElement("script"); s.src = THREE_URL; s.async = true;
+      s.onload = () => { T = window.THREE; T ? res() : rej(); }; s.onerror = rej;
+      document.head.appendChild(s);
+      setTimeout(() => rej(new Error("timeout")), 8000);
+    });
+    return loadP;
+  }
+
+  function d10Geometry(){
+    const e = 0.105, h = e * (1 + Math.cos(Math.PI / 5)) / (1 - Math.cos(Math.PI / 5));
+    const U = [], L = [], top = new T.Vector3(0, h, 0), bot = new T.Vector3(0, -h, 0);
+    for (let k = 0; k < 5; k++) {
+      const a = 2 * Math.PI * k / 5, b = a + Math.PI / 5;
+      U.push(new T.Vector3(Math.cos(a), e, Math.sin(a)));
+      L.push(new T.Vector3(Math.cos(b), -e, Math.sin(b)));
+    }
+    const tris = [];
+    for (let k = 0; k < 5; k++) {
+      const n = (k + 1) % 5;
+      tris.push([top, U[k], L[k]], [top, L[k], U[n]]);
+      tris.push([bot, L[k], U[n]], [bot, U[n], L[n]]);
+    }
+    const pos = [];
+    for (const t of tris) {
+      const c = t[0].clone().add(t[1]).add(t[2]), nrm = t[1].clone().sub(t[0]).cross(t[2].clone().sub(t[0]));
+      const tt = nrm.dot(c) < 0 ? [t[0], t[2], t[1]] : t;
+      for (const v of tt) pos.push(v.x, v.y, v.z);
+    }
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.scale(1.05, 1.05, 1.05);
+    return g;
+  }
+  function baseGeometry(s){
+    if (s === 4) return new T.TetrahedronGeometry(1.15);
+    if (s === 6) return new T.BoxGeometry(1.3, 1.3, 1.3);
+    if (s === 8) return new T.OctahedronGeometry(1.05);
+    if (s === 10) return d10Geometry();
+    if (s === 12) return new T.DodecahedronGeometry(1.0);
+    return new T.IcosahedronGeometry(1.05);
+  }
+  // agrupa triângulos coplanares em faces, cria um grupo de material por face e as coordenadas de textura
+  function proto(s){
+    if (protos[s]) return protos[s];
+    let g = baseGeometry(s); if (g.index) g = g.toNonIndexed();
+    const p = g.attributes.position, triCount = p.count / 3, faces = [];
+    const v = i => new T.Vector3(p.getX(i), p.getY(i), p.getZ(i));
+    for (let t = 0; t < triCount; t++) {
+      const a = v(3 * t), b = v(3 * t + 1), c = v(3 * t + 2);
+      const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      let f = faces.find(f => f.n.dot(n) > 0.999);
+      if (!f) { f = { n, tris: [], verts: [] }; faces.push(f); }
+      f.tris.push(t); f.verts.push(a, b, c);
+    }
+    // ordem estável: faces na ordem em que aparecem
+    const order = []; faces.forEach((f, i) => { f.tris.forEach(t => order.push([t, i])); });
+    const pos = [], uv = [], groups = [];
+    faces.forEach((f, fi) => {
+      const C = new T.Vector3(); f.verts.forEach(x => C.add(x)); C.divideScalar(f.verts.length);
+      // centro real da face: média dos vértices distintos
+      const uniq = []; f.verts.forEach(x => { if (!uniq.some(u => u.distanceTo(x) < 1e-4)) uniq.push(x); });
+      const Cu = new T.Vector3(); uniq.forEach(x => Cu.add(x)); Cu.divideScalar(uniq.length);
+      const u = uniq[0].clone().sub(Cu).projectOnPlane(f.n).normalize(), w = f.n.clone().cross(u).normalize();
+      let R = 0; uniq.forEach(x => { R = Math.max(R, x.distanceTo(Cu)); });
+      f.c = Cu; f.u = u; f.w = w;
+      const start = pos.length / 3;
+      f.tris.forEach(t => {
+        for (let k = 0; k < 3; k++) {
+          const x = v(3 * t + k), d = x.clone().sub(Cu);
+          pos.push(x.x, x.y, x.z); uv.push(0.5 + d.dot(u) / (2 * R), 0.5 + d.dot(w) / (2 * R));
+        }
+      });
+      groups.push([start, f.tris.length * 3, fi]);
+    });
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    geo.computeVertexNormals();
+    groups.forEach(([st, cnt, mi]) => geo.addGroup(st, cnt, mi));
+    const edges = new T.EdgesGeometry(geo, 10);
+    return (protos[s] = { geo, edges, faces });
+  }
+  const FONT_FR = { 4:0.30, 6:0.46, 8:0.30, 10:0.32, 12:0.36, 20:0.27 };
+  function label(s, i, tens){ if (tens) return i === 9 ? "00" : String((i + 1) * 10); if (s === 10) return i === 9 ? "0" : String(i + 1); return String(i + 1); }
+  function faceTex(text, style, s){
+    const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S;
+    const g = cv.getContext("2d");
+    const grd = g.createRadialGradient(S / 2, S / 2, S * 0.05, S / 2, S / 2, S * 0.75);
+    grd.addColorStop(0, style.face2); grd.addColorStop(1, style.face);
+    g.fillStyle = grd; g.fillRect(0, 0, S, S);
+    const fs = Math.round(S * FONT_FR[s] * (text.length > 1 ? 0.82 : 1));
+    g.font = `700 ${fs}px "Alegreya SC", Georgia, "Times New Roman", serif`;
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = style.ink; g.shadowColor = style.shadow; g.shadowBlur = 6;
+    g.fillText(text, S / 2, S / 2 + fs * 0.04);
+    if (text === "6" || text === "9") { g.shadowBlur = 0; g.fillRect(S / 2 - fs * 0.22, S / 2 + fs * 0.42, fs * 0.44, Math.max(3, fs * 0.06)); }
+    const t = new T.CanvasTexture(cv); t.anisotropy = 4; t.encoding = T.sRGBEncoding; return t;
+  }
+  const STYLES = {
+    crimson: { face:"#6E1A12", face2:"#9A2A1C", ink:"#F2D48C", shadow:"rgba(0,0,0,.5)", edge:0xD8B46A, body:0x8C2317 },
+    bone:    { face:"#D9C9A3", face2:"#F3E8CC", ink:"#3B2516", shadow:"rgba(255,255,255,.35)", edge:0x7A5A2E, body:0xE6D7B3 }
+  };
+  function materials(s, styleKey, tens){
+    const key = s + styleKey + (tens ? "t" : "");
+    if (mats[key]) return mats[key];
+    const st = STYLES[styleKey], pr = proto(s);
+    return (mats[key] = pr.faces.map((f, i) => new T.MeshStandardMaterial({ map: faceTex(label(s, i, tens), st, s), roughness: 0.42, metalness: 0.08, transparent: true })));
+  }
+  let shadowTex = null;
+  function shadowTexture(){
+    if (shadowTex) return shadowTex;
+    const cv = document.createElement("canvas"); cv.width = cv.height = 128; const g = cv.getContext("2d");
+    const grd = g.createRadialGradient(64, 64, 4, 64, 64, 62); grd.addColorStop(0, "rgba(20,10,4,.55)"); grd.addColorStop(1, "rgba(20,10,4,0)");
+    g.fillStyle = grd; g.fillRect(0, 0, 128, 128); return (shadowTex = new T.CanvasTexture(cv));
+  }
+
+  function setup(){
+    if (ready) return;
+    wrap = document.createElement("div"); wrap.className = "dice3d"; wrap.setAttribute("aria-hidden", "true");
+    renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputEncoding = T.sRGBEncoding;
+    wrap.appendChild(renderer.domElement); document.body.appendChild(wrap);
+    scene = new T.Scene();
+    camera = new T.PerspectiveCamera(32, 1, 0.1, 200);
+    scene.add(new T.HemisphereLight(0xfff4e0, 0x3a2414, 0.55));
+    const key = new T.DirectionalLight(0xffffff, 0.75); key.position.set(-4, 10, 6); scene.add(key);
+    const rim = new T.DirectionalLight(0xffd9a0, 0.35); rim.position.set(5, 3, -4); scene.add(rim);
+    wrap.addEventListener("pointerdown", () => { if (active && !active.settled) active.skip = true; });
+    ready = true;
+  }
+
+  // orientação final: a face sorteada virada para a câmera, com o número em pé na tela
+  function finalQuat(face, dir, up){
+    const z = dir.clone().normalize(), y = up.clone().projectOnPlane(z).normalize(), x = y.clone().cross(z);
+    const target = new T.Matrix4().makeBasis(x, y, z);
+    const local = new T.Matrix4().makeBasis(face.u, face.w, face.n);
+    const m = target.multiply(local.transpose());
+    const q = new T.Quaternion().setFromRotationMatrix(m);
+    const twist = new T.Quaternion().setFromAxisAngle(z, (Math.random() - 0.5) * 0.45);
+    return twist.multiply(q);
+  }
+
+  function play(list, done){
+    setup();
+    const W = innerWidth, H = innerHeight, aspect = W / H;
+    renderer.setSize(W, H, false); renderer.domElement.style.width = W + "px"; renderer.domElement.style.height = H + "px";
+    const n = list.length, cols = Math.min(n, aspect < 0.8 ? 3 : 5), rows = Math.ceil(n / cols), gap = aspect < 0.8 ? 2.4 : 2.7;
+    const needW = cols * gap + (aspect < 0.8 ? 0.6 : 1.2), needH = rows * gap + 1.2, tan = Math.tan(T.MathUtils.degToRad(camera.fov / 2));
+    const visH = Math.max(needW / aspect, needH * 1.15, aspect > 1 ? 10 : 7.5), D = visH / (2 * tan) * 1.05;
+    camera.aspect = aspect; camera.position.set(0, D * 0.9, D * 0.44); camera.lookAt(0, 0, 0); camera.updateProjectionMatrix();
+    const visW = visH * aspect;
+    const camUp = new T.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    const items = list.map((d, i) => {
+      const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols), cIdx = i - r * cols;
+      const end = new T.Vector3((cIdx - (inRow - 1) / 2) * gap, 0, (r - (rows - 1) / 2) * gap * 0.9);
+      const start = new T.Vector3(end.x * 0.4 + (Math.random() - 0.5) * visW * 0.6, 0, visH * 0.62 + Math.random() * 2);
+      const s = d.s, pr = proto(s), group = new T.Group();
+      const mesh = new T.Mesh(pr.geo, materials(s, s === 20 ? "crimson" : "bone", d.tens).map(m => m.clone()));
+      const line = new T.LineSegments(pr.edges, new T.LineBasicMaterial({ color: STYLES[s === 20 ? "crimson" : "bone"].edge, transparent: true, opacity: 0.7 }));
+      group.add(mesh, line); scene.add(group);
+      const shadow = new T.Mesh(new T.PlaneGeometry(2.6, 2.6), new T.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false }));
+      shadow.rotation.x = -Math.PI / 2; shadow.position.y = -1.05; scene.add(shadow);
+      const faceIdx = s === 10 ? (d.v % 10 === 0 ? 9 : d.v % 10 - 1) : d.v - 1;
+      const dir = camera.position.clone().sub(end);
+      const qEnd = finalQuat(pr.faces[faceIdx], dir, camUp);
+      const axis = new T.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+      const spin = (5 + Math.random() * 3) * Math.PI, delay = i * 0.05 + Math.random() * 0.06;
+      return { group, mesh, line, shadow, start, end, qEnd, axis, spin, delay, drop: !!d.drop, glow: d.glow || "" };
+    });
+    const DUR = 1.25, HOLD = 0.75, FADE = 0.45;
+    const st = { t0: performance.now(), settled: false, skip: false };
+    active = st; wrap.classList.add("on"); wrap.style.opacity = "1";
+    const easeOut = x => 1 - Math.pow(1 - x, 3);
+    let called = false;
+    const finish = () => { if (!called) { called = true; done(); } };
+    cancelAnimationFrame(raf);
+    if (cleanupPrev) cleanupPrev();
+    const cleanup = () => {
+      for (const it of items) { scene.remove(it.group, it.shadow); it.shadow.geometry.dispose(); it.shadow.material.dispose(); it.line.material.dispose(); it.mesh.material.forEach(m => m.dispose()); }
+      finish(); cleanupPrev = null;
+    };
+    cleanupPrev = cleanup;
+    const frame = now => {
+      let t = (now - st.t0) / 1000;
+      if (st.skip && t < DUR + 0.2) { st.t0 = now - (DUR + 0.2) * 1000; t = DUR + 0.2; }
+      for (const it of items) {
+        const k = Math.min(1, Math.max(0, (t - it.delay) / DUR)), e = easeOut(k);
+        const p = it.start.clone().lerp(it.end, e);
+        const bounce = Math.abs(Math.sin(k * Math.PI * 3.2)) * 2.6 * Math.pow(1 - k, 2.2);
+        it.group.position.set(p.x, bounce, p.z);
+        const q = new T.Quaternion().setFromAxisAngle(it.axis, it.spin * (1 - e)).multiply(it.qEnd);
+        it.group.quaternion.copy(q);
+        it.shadow.position.set(p.x, -1.05, p.z);
+        const sc = 1 / (1 + bounce * 0.35); it.shadow.scale.set(sc, sc, sc); it.shadow.material.opacity = 0.9 * sc;
+        if (k >= 1 && it.drop) { const o = Math.max(0.35, 1 - (t - it.delay - DUR) * 2); it.mesh.material.forEach(m => m.opacity = o); it.line.material.opacity = 0.7 * o; }
+        if (k >= 1 && it.glow) { const pulse = 0.5 + 0.5 * Math.sin((t - DUR) * 9); it.mesh.material.forEach(m => m.emissive && m.emissive.set(it.glow === "crit" ? 0x6a4a10 : 0x400000).multiplyScalar(0.4 + 0.6 * pulse)); }
+      }
+      if (!st.settled && t >= DUR + 0.12) { st.settled = true; wrap.classList.remove("on"); finish(); }
+      if (t >= DUR + HOLD) wrap.style.opacity = String(Math.max(0, 1 - (t - DUR - HOLD) / FADE));
+      renderer.render(scene, camera);
+      if (t < DUR + HOLD + FADE) raf = requestAnimationFrame(frame);
+      else { cleanup(); wrap.style.opacity = "0"; renderer.render(scene, camera); active = null; }
+    };
+    raf = requestAnimationFrame(frame);
+  }
+
+  // list: [{ s: lados, v: valor, drop?: descartado, glow?: "crit" | "fumble" }]; done roda quando os dados param
+  function roll(list, done){
+    const dice = [];
+    for (const d of list) {
+      if (d.s === 100) { const tens = Math.floor(d.v / 10) % 10, units = d.v % 10; dice.push({ s:10, v: tens === 0 ? 10 : tens, tens:true, drop:d.drop }, { s:10, v: units === 0 ? 10 : units, drop:d.drop }); }
+      else if (SIDES.includes(d.s)) dice.push(d);
+    }
+    if (!enabled || failed || !dice.length) { done(); return; }
+    const go = () => { try { play(dice.slice(0, MAX_DICE), done); } catch (e) { failed = true; done(); } };
+    if (T) { go(); return; }
+    load().then(go, () => { failed = true; done(); });
+  }
+  return {
+    roll,
+    get enabled(){ return enabled; },
+    set enabled(v){ enabled = !!v; lsSet("ficha5e:dice3d", enabled); if (enabled) load().catch(() => { failed = true; }); },
+    get busy(){ return !!active; },
+    warm(){ if (enabled) load().catch(() => { failed = true; }); }
+  };
+})();
+
 /* ================= INTERFACE ================= */
 const ICONS = {
   ficha:'<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/>',
@@ -5183,7 +5435,7 @@ function vNotas(c){
 function vDados(){
   return `
   <section class="blk">
-    <h2>Rolar dados</h2>
+    <h2>Rolar dados <button class="btn sm ${dice3d.enabled ? "gold" : "ghost"}" data-act="dice3d-tog" aria-pressed="${dice3d.enabled}">Dados 3D: ${dice3d.enabled ? "ligados" : "desligados"}</button></h2>
     <div class="dice">${[4,6,8,10,12,20,100].map(n => `<button class="die" data-act="die" data-n="${n}">d${n}</button>`).join("")}
       <button class="die" data-act="die-custom">Outro</button></div>
     <div class="row" style="margin-top:10px">
@@ -5556,8 +5808,8 @@ function rollDeath(){
   else if (kept === 1) c.death.f = Math.min(3, c.death.f + 2);
   else if (kept >= 10) c.death.s = Math.min(3, c.death.s + 1);
   else c.death.f = Math.min(3, c.death.f + 1);
-  if (c.death.s >= 3) setTimeout(() => showToast({ label:"Estabilizado", total:"✓", detail:"Três sucessos: o personagem fica estável com 0 PV." }), 1800);
-  if (c.death.f >= 3) setTimeout(() => showToast({ label:"Três falhas", total:"✗", detail:"O personagem morre.", fumble:true }), 1800);
+  if (c.death.s >= 3) setTimeout(() => showToast({ label:"Estabilizado", total:"✓", detail:"Três sucessos: o personagem fica estável com 0 PV." }), dice3d.enabled ? 3400 : 1800);
+  if (c.death.f >= 3) setTimeout(() => showToast({ label:"Três falhas", total:"✗", detail:"O personagem morre.", fumble:true }), dice3d.enabled ? 3400 : 1800);
   save(); rerender();
 }
 function longRest(){
@@ -5596,6 +5848,7 @@ document.addEventListener("click", e => {
   if (b.id === "whoBtn") { dlgChars(); return; }
   if (b.id === "hpChip") { tab = "combate"; lsSet("ficha5e:tab", tab); render(); window.scrollTo(0, 0); return; }
   switch (d.act) {
+    case "dice3d-tog": dice3d.enabled = !dice3d.enabled; rerender(); break;
     case "toastAct": { const a = toastActions && toastActions[+d.i]; if (a) a.fn(); break; }
     case "dlg-close": closeDlg(); break;
     case "dlg-save": submitDlg("ok"); break;
@@ -5758,6 +6011,7 @@ window.addEventListener("pagehide", () => { persistLocal(); });
 
 render();
 initCloud();
+setTimeout(() => dice3d.warm(), 1200);
 </script>
 </body>
 </html>
