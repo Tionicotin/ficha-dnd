@@ -1,3 +1,4 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html>
 <html lang="pt-BR">
 <head>
@@ -391,6 +392,19 @@ dialog::backdrop{background:rgba(20,12,6,.6)}
 @media (min-width:1440px){ main{max-width:1360px} }
 @media (hover:hover){ .item:hover{border-color:var(--gold)} }
 
+/* descrições expansíveis */
+details.info{margin-top:6px}
+details.info summary{cursor:pointer;color:var(--gold);font-weight:700;font-size:14px;min-height:34px;display:inline-flex;align-items:center;gap:8px;list-style:none}
+details.info summary::-webkit-details-marker{display:none}
+details.info summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+details.info[open] summary::before{transform:rotate(45deg)}
+details.info p,details.info ul{font-size:14.5px;color:var(--ink);margin:4px 0;line-height:1.45}
+details.info ul{padding-left:18px}
+details.info li{margin:4px 0}
+ul.cond-on{margin:8px 0 0;padding:8px 10px 8px 26px;border-radius:10px;background:var(--red-bg);color:var(--ink);font-size:14.5px;line-height:1.45}
+ul.cond-on li{margin:3px 0}
+ul.cond-on b{color:var(--red)}
+.chips-lbl{margin:8px 0 2px;font-size:13px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
 /* dados 3D */
 .dice3d{position:fixed;inset:0;z-index:30;pointer-events:none;opacity:0;transition:none;background:radial-gradient(ellipse 70% 55% at 50% 50%,rgba(25,14,6,.30),rgba(25,14,6,0) 100%)}
 .toast .tl>div:first-child{min-width:0;flex:1}.toast .tot{flex:none}
@@ -486,6 +500,7 @@ function normalize(c){
   if (!Array.isArray(c.spell.list)) c.spell.list = [];
   c.saves = c.saves || {}; c.skills = c.skills || {};
   if (c.ed !== "2014") c.ed = "2024";
+  if (window.__featsReady) upgradeFeatTexts(c);
   return c;
 }
 
@@ -1258,16 +1273,16 @@ function presetFeatures(c){
   }
   const sp = SPECIES[c.species];
   if (sp) sp.traits.forEach(([l, n, t]) => { if (c.level >= l) add(`sp:${c.species}:${n}`, "Espécie", l, n, t); });
-  if (sp && ED === "2014") {
+  if (sp && (legacyOK(c) || (lineageOf(c) || {}).traits)) {
     const ln = lineageOf(c);
     if (ln && ln.traits) ln.traits.forEach(([l, n, t]) => { if (c.level >= l) add(`sp:${c.species}:${c.lineage}:${n}`, "Espécie", l, n, t); });
-    add(`sp:${c.species}:asi`, "Espécie", 1, "Aumento de atributo da raça", `${asiText(raceAsi(c.species, c.lineage))}. Aplique nos valores da aba Ficha (a regra opcional do Tasha permite redistribuir). Deslocamento ${meters((ln && ln.speed) || sp.speed)} m.`);
+    if (ED === "2014") add(`sp:${c.species}:asi`, "Espécie", 1, "Aumento de atributo da raça", `${asiText(raceAsi(c.species, c.lineage))}. Aplique nos valores da aba Ficha (a regra opcional do Tasha permite redistribuir). Deslocamento ${meters((ln && ln.speed) || sp.speed)} m.`);
   }
   const bg = BACKGROUNDS[c.background];
-  if (bg && ED === "2014") add(`bg:${c.background}`, "Antecedente", 1, `Antecedente: ${c.background}`, `Perícias: ${bg[2].map(skName).join(" e ")}. Também: ${bg[3]}. ${bg[4]}: ${bg[5]}`);
+  if (bg && ED === "2014") add(`bg:${c.background}`, "Antecedente", 1, `Antecedente: ${c.background}`, `Perícias: ${bg[2].map(skName).join(" e ")}. Também: ${bg[3]}.` + (bg[4] ? ` ${bg[4]}: ${bg[5]}` : "") + (bg.x ? ` Antecedente do D&D 2024: lá ele também dá aumentos de atributo e o talento de origem ${bgOriginName(bg)}; na ficha 2014 valem as perícias e a ferramenta (se o mestre deixar, adicione o talento em Talentos).` : ""));
   else if (bg) {
     add(`bg:${c.background}`, "Antecedente", 1, `Antecedente: ${c.background}`,
-      `Aumentos de atributo: +2 em um e +1 em outro, ou +1 nos três, entre ${bg[0].map(k => ABN[k]).join(", ")} (aplique nos valores da aba Ficha). Perícias: ${bg[2].map(skName).join(" e ")}. Ferramenta: ${bg[3]}.`);
+      `Aumentos de atributo: +2 em um e +1 em outro, ou +1 em três, ${bg.x ? "nos atributos que você escolher" : "entre " + bg[0].map(k => ABN[k]).join(", ")} (aplique nos valores da aba Ficha). Perícias: ${bg[2].map(skName).join(" e ")}. Ferramenta: ${bg[3]}.` + (bg.x ? ` ${bg[4]}: ${bg[5]} Antecedente do D&D 2014: pelas regras de 2024 ele também dá um talento de origem à sua escolha (adicione em Talentos, se ainda não tiver).` : ""));
     const fk = featKeyOf(bg[1]), f = ORIGIN_FEATS[fk];
     if (f) add(`feat:${fk}`, "Talento", 1, f[0] + (fk === "magic" ? ` (${bg[1].split(":")[1]})` : ""), f[1]);
   }
@@ -1279,7 +1294,7 @@ function presetResources(c){
   if (cd && cd.res) r = r.concat(cd.res(c));
   const sb = subOf(c); if (sb && sb.res) r = r.concat(sb.res(c));
   if (sp && sp.res) r = r.concat(sp.res(c));
-  const lnr = lineageOf(c); if (lnr && lnr.res) r = r.concat(lnr.res(c));
+  const lnr = lineageOf(c); if (lnr && typeof lnr.res === "function") r = r.concat(lnr.res(c));
   if (c.featKeys.includes("lucky14")) r.push({ key:"feat-luck", name:"Pontos de Sorte", max:3, reset:"long" });
   if (c.featKeys.includes("lucky")) r.push({ key:"feat-luck", name:"Pontos de Sorte", max:prof(c.level), reset:"long" });
   const ln = lineageOf(c);
@@ -1535,7 +1550,7 @@ const FEAT_CATS_24 = [["origin","Origem"],["general","Gerais (nível 4+)"],["sty
 function featKeysOf(c){
   const bg = BACKGROUNDS[c.background];
   const k = bg && bg[1] ? [featKeyOf(bg[1])] : [];
-  for (const f of c.feats) if (f.featKey) k.push(f.featKey);
+  for (const f of c.feats) if (f.featKey) { k.push(f.featKey); if (fBase(f.featKey) !== f.featKey) k.push(fBase(f.featKey)); }
   return k;
 }
 function computeAC(c){
@@ -1548,7 +1563,7 @@ function computeAC(c){
     if (c.featKeys.includes("defense")) best += 1;
   } else {
     const opts = [10 + dex], sb = subOf(c), spx = SPECIES[c.species] || {};
-    if (ED === "2014" && spx.natAC) opts.push(spx.natAC(c));
+    if ((ED === "2014" || spx.legacy) && spx.natAC) opts.push(spx.natAC(c));
     if (sb && sb.ac13) opts.push(13 + dex);
     if (c.cls === "Bárbaro") opts.push(10 + dex + cm(c,"con"));
     if (c.cls === "Monge" && !sh) opts.push(10 + dex + cm(c,"wis"));
@@ -1557,7 +1572,7 @@ function computeAC(c){
     best = Math.max(...opts);
   }
   if (sh) best += 2;
-  if (ED === "2014") best += (SPECIES[c.species] || {}).acPlus || 0;
+  if (legacyOK(c)) best += (SPECIES[c.species] || {}).acPlus || 0;
   return best + (+c.acBonus || 0);
 }
 function weaponProf(c, w){
@@ -1578,7 +1593,7 @@ function weaponAbil(c, w){
   return "str";
 }
 function weaponProps(w){
-  return w.props.map(p => p === "Versátil" && w.vers ? `Versátil (${w.vers})` : (p === "Arremesso" || p === "Munição") && w.rng ? `${p} (${w.rng})` : p).join(", ");
+  return wProps(w).map(p => p === "Versátil" && w.vers ? `Versátil (${w.vers})` : (p === "Arremesso" || p === "Munição") && w.rng ? `${p} (${w.rng})` : p).join(", ");
 }
 function weaponText(w){
   return [`${w.dmg} ${w.type}`, weaponProps(w), (ED === "2024" ? "Maestria: " + MASTERY_INFO[w.mastery][0] : "")].filter(Boolean).join(". ") + ".";
@@ -1614,8 +1629,9 @@ function readForm(){ const o = {}; dlgBody.querySelectorAll("[name]").forEach(el
 function featRowsFor(c, cat){ return FEATS.filter(f => f.cat === cat); }
 function featBlock(prefix, c, cats, title){
   const list = FEATS.filter(f => cats.includes(f.cat));
+  const xl = cats.includes("general") ? FEATS_X().filter(f => !["style","boon"].includes(f.cat)) : [];
   return `<div class="panel" style="margin:10px 0"><h3 style="margin-top:0">${title}</h3>
-    ${fld("Escolha", `<select name="${prefix}feat" data-desc="${prefix}">${list.map(f => `<option value="${f.k}">${esc(f.n)}</option>`).join("")}</select>`)}
+    ${fld("Escolha", `<select name="${prefix}feat" data-desc="${prefix}">${xl.length ? `<optgroup label="${ED_LABEL[ED]}">` : ""}${list.map(f => `<option value="${f.k}">${esc(f.n)}</option>`).join("")}${xl.length ? `</optgroup><optgroup label="Outra edição: ${ED_LABEL[fxEd()]}">${xl.map(f => `<option value="${f.k}">${esc(featLabel(f))}</option>`).join("")}</optgroup>` : ""}</select>`)}
     <p class="muted small" id="${prefix}desc">${esc(list[0].text)}</p>
     <div class="grid2">
       ${fld("Modo (Aumento de Atributo)", `<select name="${prefix}mode"><option value="2">+2 em um</option><option value="11">+1 em dois</option></select>`)}
@@ -1626,12 +1642,12 @@ function featBlock(prefix, c, cats, title){
 }
 document.addEventListener("change", e => {
   const p = e.target.dataset && e.target.dataset.desc; if (p === undefined) return;
-  const f = FEATS.find(x => x.k === e.target.value), el = document.getElementById(p + "desc");
+  const f = featFind(e.target.value), el = document.getElementById(p + "desc");
   if (f && el) el.textContent = (f.abil === "asi" ? "" : f.abil ? `+1 em ${f.abil.length === 6 ? "qualquer atributo" : f.abil.map(k => ABN[k]).join(" ou ")}. ` : "Não aumenta atributo. ") + f.text;
 });
 // aplica um talento escolhido no assistente; devolve mensagem de erro ou ""
 function applyFeatChoice(c, o, prefix, lvl){
-  const f = FEATS.find(x => x.k === o[prefix + "feat"]); if (!f) return "";
+  const f = featFind(o[prefix + "feat"]); if (!f) return "";
   const max = f.cat === "boon" ? 30 : 20, done = [];
   const inc = (a, n) => { const b = c.abilities[a]; c.abilities[a] = Math.min(max, b + n); done.push(`+${c.abilities[a] - b} ${ABN[a]}`); };
   if (f.abil === "asi") {
@@ -1640,13 +1656,13 @@ function applyFeatChoice(c, o, prefix, lvl){
   } else if (f.abil) {
     if (!f.abil.includes(o[prefix + "a1"])) return `${f.n} só aumenta ${f.abil.map(k => ABN[k]).join(" ou ")}. Ajuste o atributo.`;
     inc(o[prefix + "a1"], 1);
-    if (f.k === "resilient") c.saves[o[prefix + "a1"]] = true;
+    if (fBase(f.k) === "resilient") c.saves[o[prefix + "a1"]] = true;
   }
-  c.feats.push({ id: uid(), src: "Talento", lvl, name: f.n, text: f.text + ` (${f.en})` + (done.length ? ` Aplicado: ${done.join(", ")}.` : ""), featKey: f.k });
+  c.feats.push({ id: uid(), src: "Talento", lvl, name: featLabel(f), tv: 2, text: f.text + ` (${f.en})` + (done.length ? ` Aplicado: ${done.join(", ")}.` : ""), featKey: f.k });
   return "";
 }
 function checkFeatChoice(c, o, prefix){
-  const f = FEATS.find(x => x.k === o[prefix + "feat"]); if (!f) return "";
+  const f = featFind(o[prefix + "feat"]); if (!f) return "";
   if (f.abil === "asi" && o[prefix + "mode"] === "11" && o[prefix + "a1"] === o[prefix + "a2"]) return "No +1 em dois, escolha atributos diferentes.";
   if (f.abil && f.abil !== "asi" && !f.abil.includes(o[prefix + "a1"])) return `${f.n} só aumenta ${f.abil.map(k => ABN[k]).join(" ou ")}. Ajuste o atributo.`;
   return "";
@@ -1666,7 +1682,8 @@ function wizNav(last){ return `<div class="acts">${wiz.step ? `<button type="but
 function bgOrder(d){ const pr = CLASS_PRIO[d.cls] || ANY6; return BACKGROUNDS[d.bg][0].slice().sort((a, b) => pr.indexOf(a) - pr.indexOf(b)); }
 function bgBonus(d){
   const bg = BACKGROUNDS[d.bg], b = {}; if (!bg) return b;
-  if (d.bgMode === "111") bg[0].forEach(k => b[k] = 1);
+  if (d.bgMode === "111" && bg[0].length > 3) { const pr = CLASS_PRIO[d.cls] || ANY6; [0,1,2].forEach(i => { const k = d["bgP" + i] || pr[i]; b[k] = (b[k] || 0) + 1; }); }
+  else if (d.bgMode === "111") bg[0].forEach(k => b[k] = 1);
   else { const o = bgOrder(d), p2 = d.bgPlus2 || o[0], p1 = d.bgPlus1 || o[1]; b[p2] = 2; b[p1] = (b[p1] || 0) + 1; }
   return b;
 }
@@ -1684,20 +1701,22 @@ function renderWiz(){
     h += wizRace14(d);
   } else if (s === 1) {
     const L = LINEAGES[d.species], sp = SPECIES[d.species];
-    h += fld("Espécie", `<select name="species" data-rerender>${Object.keys(SPECIES).map(k => `<option ${k === d.species ? "selected" : ""}>${k}</option>`).join("")}</select>`) +
+    h += fld("Espécie", `<select name="species" data-rerender>${speciesOptions(d.species)}</select>`) +
       (L ? fld(L.label, `<select name="lineage"><option value="">Escolha…</option>${Object.keys(L.opts).map(k => `<option ${k === d.lineage ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>`) : "") +
       (sp.size.length > 1 ? fld("Tamanho", `<select name="size">${sp.size.map(z => `<option ${z === d.size ? "selected" : ""}>${z}</option>`).join("")}</select>`) : "") +
-      `<p class="muted small">Traços: ${sp.traits.map(t => t[1]).join(", ")}. Deslocamento ${String(sp.speed).replace(".", ",")} m.</p>`;
+      `<p class="muted small">Traços: ${sp.traits.filter(t => t !== LEGACY_NOTE).map(t => t[1]).join(", ")}. Deslocamento ${String(sp.speed).replace(".", ",")} m.</p>` +
+      (sp.legacy ? `<p class="small">${esc(LEGACY_NOTE[2])}</p>` : "");
   } else if (s === 2 && ED === "2014") {
     const bg = BACKGROUNDS[d.bg];
-    h += fld("Antecedente", `<select name="bg" data-rerender>${Object.keys(BACKGROUNDS).map(k => `<option ${k === d.bg ? "selected" : ""}>${k}</option>`).join("")}</select>`) +
-      `<p class="small">Perícias: <b>${bg[2].map(skName).join(" e ")}</b>. Também: ${esc(bg[3])}.</p><p class="small"><b>${esc(bg[4])}:</b> ${esc(bg[5])}</p><p class="muted small">Na edição 2014, os aumentos de atributo vêm da raça.</p>`;
+    h += fld("Antecedente", `<select name="bg" data-rerender>${bgOptions(d.bg)}</select>`) +
+      `<p class="small">Perícias: <b>${bg[2].map(skName).join(" e ")}</b>. Também: ${esc(bg[3])}.</p>${bg[4] ? `<p class="small"><b>${esc(bg[4])}:</b> ${esc(bg[5])}</p>` : ""}${bg.x ? `<p class="muted small">Antecedente do D&amp;D 2024. Lá ele também dá aumentos de atributo e o talento de origem ${esc(bgOriginName(bg))}; na ficha 2014 valem as perícias e a ferramenta.</p>` : ""}<p class="muted small">Na edição 2014, os aumentos de atributo vêm da raça.</p>`;
   } else if (s === 2) {
     const bg = BACKGROUNDS[d.bg], fk = featKeyOf(bg[1]);
-    h += fld("Antecedente", `<select name="bg" data-rerender>${Object.keys(BACKGROUNDS).map(k => `<option ${k === d.bg ? "selected" : ""}>${k}</option>`).join("")}</select>`) +
-      `<p class="small">Perícias: <b>${bg[2].map(skName).join(" e ")}</b>. Ferramenta: ${esc(bg[3])}. Talento de origem: <b>${esc(ORIGIN_FEATS[fk][0])}</b>.</p>` +
-      fld("Aumentos de atributo", `<select name="bgMode" data-rerender><option value="21" ${d.bgMode === "21" ? "selected" : ""}>+2 em um e +1 em outro</option><option value="111" ${d.bgMode === "111" ? "selected" : ""}>+1 em ${bg[0].map(k => ABN[k]).join(", ")}</option></select>`) +
-      (d.bgMode === "21" ? `<div class="grid2">${fld("+2 em", selAbil("bgPlus2", bg[0], d.bgPlus2 || bgOrder(d)[0]))}${fld("+1 em", selAbil("bgPlus1", bg[0], d.bgPlus1 || bgOrder(d)[1]))}</div>` : "");
+    h += fld("Antecedente", `<select name="bg" data-rerender>${bgOptions(d.bg)}</select>`) +
+      `<p class="small">Perícias: <b>${bg[2].map(skName).join(" e ")}</b>. Ferramenta: ${esc(bg[3])}.${fk ? ` Talento de origem: <b>${esc(ORIGIN_FEATS[fk][0])}</b>.` : ""}</p>` +
+      fld("Aumentos de atributo", `<select name="bgMode" data-rerender><option value="21" ${d.bgMode === "21" ? "selected" : ""}>+2 em um e +1 em outro</option><option value="111" ${d.bgMode === "111" ? "selected" : ""}>${bg[0].length > 3 ? "+1 em três à sua escolha" : "+1 em " + bg[0].map(k => ABN[k]).join(", ")}</option></select>`) +
+      (d.bgMode === "21" ? `<div class="grid2">${fld("+2 em", selAbil("bgPlus2", bg[0], d.bgPlus2 || bgOrder(d)[0]))}${fld("+1 em", selAbil("bgPlus1", bg[0], d.bgPlus1 || bgOrder(d)[1]))}</div>` : "") +
+      (d.bgMode === "111" && bg[0].length > 3 ? bg111Pick(d) : "") + (bg.x ? bgXNote(d, bg) : "");
   } else if (s === 3) {
     const bon = asiBonus(d), base = baseScores(d);
     h += fld("Método", `<select name="method" data-rerender>${[["std","Conjunto padrão (15, 14, 13, 12, 10, 8)"],["pb","Compra de pontos (27)"],["roll","Rolar 4d6 (descarta o menor)"],["man","Digitar os valores"]].map(([v, l]) => `<option value="${v}" ${v === d.method ? "selected" : ""}>${l}</option>`).join("")}</select>`);
@@ -1717,7 +1736,7 @@ function renderWiz(){
     h += `<p>Escolha <b>${cd.skills[0]}</b> perícia(s) de ${esc(d.cls)}. As do antecedente já estão marcadas.</p><div class="list" style="gap:0">` +
       cd.skills[1].map(k => { const bgHas = bgSk.includes(k); return `<label class="chk"><input type="checkbox" name="sk" value="${k}" ${bgHas || picked.includes(k) ? "checked" : ""} ${bgHas ? "disabled" : ""}> ${skName(k)}${bgHas ? ` <span class="muted small">(${BACKGROUNDS[d.bg][2].includes(k) ? "antecedente" : "raça"})</span>` : ""}</label>`; }).join("") + `</div>`;
     if (ED === "2024" && d.species === "Humano") h += fld("Habilidoso (Humano): uma perícia à escolha", `<select name="spSkill">${SKILLS.map(x => `<option value="${x[0]}" ${d.spSkill === x[0] ? "selected" : ""}>${x[1]}</option>`).join("")}</select>`);
-    if (ED === "2014") h += wizRacePick(d);
+    if (ED === "2014" || (SPECIES[d.species] || {}).legacy) h += wizRacePick(d);
     if (ED === "2024" && d.species === "Elfo") h += fld("Sentidos Aguçados (Elfo)", `<select name="spSkill">${["insi","perc","surv"].map(k => `<option value="${k}" ${d.spSkill === k ? "selected" : ""}>${skName(k)}</option>`).join("")}</select>`);
   } else if (s === 5) {
     const any = wizL1Choices(d);
@@ -1749,7 +1768,7 @@ function wizCollect(){
   const o = readForm(), d = wiz.d, s = wiz.step;
   if (s === 0) { d.name = (o.name || "").trim(); if (o.ed && o.ed !== d.ed) { d.ed = o.ed; useEd(d.ed); if (!SPECIES[d.species]) d.species = "Humano"; d.lineage = ""; d.size = SPECIES[d.species].size[0]; if (!BACKGROUNDS[d.bg]) d.bg = "Soldado"; d.spSkill = ""; d.rsk = []; d.sub1 = ""; d.rMode = ""; } if (!CLASS_DATA[o.cls]) o.cls = "Guerreiro"; const nc = o.cls !== d.cls; d.cls = o.cls; d.target = clampInt(o.target, 1, 20); if (nc) { d.assign = defaultAssign(d.cls, d.rolled || STD_ARRAY); d.assignIdx = null; d.sk = []; } }
   if (s === 1) { const ns = o.species !== d.species; d.species = o.species; d.lineage = ns ? "" : (o.lineage || ""); if (o.size) d.size = o.size; if (ns) { d.size = SPECIES[d.species].size[0]; d.spSkill = ""; d.rsk = []; } if (ED === "2014") { if (o.rMode) d.rMode = o.rMode; for (const k of ["r2","r1","ra0","ra1","rb0","rb1","rb2"]) d[k] = ns ? "" : (o[k] || ""); } }
-  if (s === 2) { const nb = o.bg !== d.bg; d.bg = o.bg; d.bgMode = o.bgMode || "21"; d.bgPlus2 = nb ? "" : o.bgPlus2; d.bgPlus1 = nb ? "" : o.bgPlus1; }
+  if (s === 2) { const nb = o.bg !== d.bg; d.bg = o.bg; d.bgMode = o.bgMode || "21"; d.bgPlus2 = nb ? "" : o.bgPlus2; d.bgPlus1 = nb ? "" : o.bgPlus1; ["bgP0","bgP1","bgP2"].forEach(k => d[k] = nb ? "" : (o[k] || "")); if (o.bgFeat) d.bgFeat = o.bgFeat; }
   if (s === 3) {
     const nm = o.method !== d.method; d.method = o.method;
     if (!nm && (d.method === "std" || d.method === "roll")) {
@@ -1766,8 +1785,9 @@ function idxFor(assign, vals){ const used = new Set(), idx = {}; ANY6.forEach(k 
 function wizValidate(){
   useEd(wiz.d.ed);
   const d = wiz.d, s = wiz.step;
-  const e14 = ED === "2014" ? wizValidate14(d, s) : ""; if (e14) return e14;
+  const e14 = (ED === "2014" || (SPECIES[d.species] || {}).legacy) ? wizValidate14(d, s) : ""; if (e14) return e14;
   if (s === 1 && LINEAGES[d.species] && !d.lineage) return `Escolha: ${LINEAGES[d.species].label.toLowerCase()}.`;
+  if (ED === "2024" && s === 2 && d.bgMode === "111" && BACKGROUNDS[d.bg][0].length > 3) { const pr = CLASS_PRIO[d.cls] || ANY6; if (new Set([0,1,2].map(i => d["bgP" + i] || pr[i])).size < 3) return "Escolha três atributos diferentes."; }
   if (ED === "2024" && s === 2 && d.bgMode === "21" && (d.bgPlus2 || bgOrder(d)[0]) === (d.bgPlus1 || bgOrder(d)[1])) return "O +2 e o +1 precisam ser em atributos diferentes.";
   if (s === 3) {
     if (d.method === "roll" && !d.rolled) return "Toque em Rolar atributos primeiro.";
@@ -1788,6 +1808,7 @@ function wizFinish(){
   ANY6.forEach(a => c.abilities[a] = Math.min(20, base[a] + (bon[a] || 0)));
   d.sk.forEach(s => c.skills[s] = 1); if (d.spSkill) c.skills[d.spSkill] = 1;
   (d.rsk || []).forEach(s => c.skills[s] = 1);
+  if (ED === "2024" && BACKGROUNDS[d.bg] && BACKGROUNDS[d.bg].x) { const f = FEATS.find(x => x.k === (d.bgFeat || "alert")); if (f) c.feats.push({ id: uid(), src:"Talento", lvl:1, tv:2, name:f.n + " (antecedente)", text:f.text + ` (${f.en})`, featKey:f.k }); }
   if (ED === "2014" && CLASS_DATA[c.cls].sub[0] === 1) c.subclass = d.sub1 || Object.keys(SUBCLASS_DATA[c.cls] || {})[0] || "";
   if (ED === "2014" && d.rf && d.rf.rf_feat && ((LINEAGES[d.species] || { opts:{} }).opts[d.lineage] || {}).feat) applyFeatChoice(c, d.rf, "rf_", 1);
   if (d.style) { const f = FEATS.find(x => x.k === d.style); c.feats.push({ id: uid(), src:"Talento", lvl:1, name:f.n, text:f.text + ` (${f.en})`, featKey:f.k }); }
@@ -3036,7 +3057,7 @@ function logRoll(label, total, detail){
 // teste d20 (perícia, salvaguarda, ataque, iniciativa)
 function d20Test(label, bonus, opts = {}){
   const c = ch();
-  const pen = c.exhaustion > 0 ? -2 * c.exhaustion : 0;
+  const pen = c.ed !== "2014" && c.exhaustion > 0 ? -2 * c.exhaustion : 0;
   const mode = opts.mode || rollMode;
   const a = die(20), b = mode === "norm" ? null : die(20);
   const kept = mode === "adv" ? Math.max(a, b) : mode === "dis" ? Math.min(a, b) : a;
@@ -4684,7 +4705,7 @@ const slotArr = (type, L) => type === "full" ? FULL[L] : type === "half" ? HALF[
 /* ---------- ajudantes que dependem da edição ---------- */
 const spSpells = c => [...((SPECIES[c.species] || {}).spells || []), ...((lineageOf(c) || {}).spells || [])];
 const spHpPer = c => ((SPECIES[c.species] || {}).hpPerLevel || 0) + ((lineageOf(c) || {}).hpPerLevel || 0);
-const raceSkills = c => ED === "2014" ? [...new Set([...((SPECIES[c.species] || {}).skills || []), ...((lineageOf(c) || {}).skills || [])])] : [];
+const raceSkills = c => legacyOK(c) ? [...new Set([...((SPECIES[c.species] || {}).skills || []), ...((lineageOf(c) || {}).skills || [])])] : [];
 function raceAsi(species, lineage){ // soma o bônus da raça e da sub-raça
   const sp = SPECIES[species] || {}, L = LINEAGES[species], ln = L && L.opts[lineage] ? L.opts[lineage] : {}, out = { any:0 };
   for (const src of [sp.asi || {}, ln.asi || {}]) for (const k in src) { if (k === "flex") out.flex = true; else out[k] = (out[k] || 0) + src[k]; }
@@ -4730,7 +4751,7 @@ function raceBonus14(d){
 }
 function wizRace14(d){
   const L = LINEAGES[d.species], sp = SPECIES[d.species], a = raceAsi(d.species, d.lineage), pr = CLASS_PRIO[d.cls] || ANY6, mode = raceMode14(d);
-  let h = fld("Raça", `<select name="species" data-rerender>${Object.keys(SPECIES).map(k => `<option ${k === d.species ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>`);
+  let h = fld("Raça", `<select name="species" data-rerender>${speciesOptions(d.species)}</select>`);
   if (L) h += fld(L.label, `<select name="lineage" data-rerender><option value="">Escolha…</option>${Object.keys(L.opts).map(k => `<option ${k === d.lineage ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>`);
   if (sp.size.length > 1) h += fld("Tamanho", `<select name="size">${sp.size.map(z => `<option ${z === d.size ? "selected" : ""}>${z}</option>`).join("")}</select>`);
   const ln = L && L.opts[d.lineage];
@@ -4743,12 +4764,12 @@ function wizRace14(d){
   return h;
 }
 function wizRaceSkills(d){
-  if (ED !== "2014") return [];
+  if (ED !== "2014" && !(SPECIES[d.species] || {}).legacy) return [];
   const ln = (LINEAGES[d.species] || { opts:{} }).opts[d.lineage] || {};
   return [...new Set([...((SPECIES[d.species] || {}).skills || []), ...(ln.skills || [])])];
 }
 function wizRacePickN(d){
-  if (ED !== "2014") return 0;
+  if (ED !== "2014" && !(SPECIES[d.species] || {}).legacy) return 0;
   const ln = (LINEAGES[d.species] || { opts:{} }).opts[d.lineage] || {};
   return ((SPECIES[d.species] || {}).skillPick || 0) + (ln.skillPick || 0);
 }
@@ -4776,6 +4797,389 @@ function wizValidate14(d, s){
   return "";
 }
 
+
+
+/* ================= DESCRIÇÕES LONGAS (resumos próprios) =================
+   O aumento de atributo de cada talento é mostrado à parte, por isso não aparece nestes textos. */
+const FEAT_TEXT_24 = {
+  alert:"Talento de origem. Iniciativa: soma o bônus de proficiência às jogadas de iniciativa (já incluído). Troca de iniciativa: logo depois de rolar iniciativa, pode trocar de posição na ordem com um aliado voluntário no mesmo combate, se nenhum dos dois estiver Incapacitado.",
+  crafter:"Talento de origem. Proficiência com três ferramentas de artesão à escolha. Desconto de 20% ao comprar itens não mágicos. Fabricação rápida: ao fim de um descanso longo, cria um item simples ligado a uma ferramenta que você domina (ele dura até o próximo descanso longo).",
+  healer:"Talento de origem. Médico de batalha: com um kit de curandeiro, use a ação Usar Objeto para que uma criatura a 1,5 m gaste um Dado de Vida; ela recupera o resultado mais o seu bônus de proficiência. Curas melhores: ao rolar dados para curar (com magia ou com este talento), refaz qualquer 1, uma vez.",
+  lucky:"Talento de origem. Você tem Pontos de Sorte iguais ao bônus de proficiência, que voltam num descanso longo. Gaste um para ter vantagem num teste de d20 seu, ou para impor desvantagem a um ataque feito contra você.",
+  magic:"Talento de origem. Escolha a lista de Clérigo, Druida ou Mago: aprende dois truques e uma magia de 1º círculo dela. A magia sai 1x sem gastar espaço por descanso longo e também pode ser conjurada com espaços. Conjura com INT, SAB ou CAR (você escolhe). Pode ser escolhido de novo com outra lista; ao subir de nível, pode trocar uma das magias.",
+  musician:"Talento de origem. Proficiência com três instrumentos musicais. Canção encorajadora: ao fim de um descanso curto ou longo, toca para o grupo e dá Inspiração Heroica a aliados que ouvirem (até o seu bônus de proficiência).",
+  savage:"Talento de origem. Uma vez por turno, ao acertar com uma arma, rola os dados de dano da arma duas vezes e fica com o resultado que preferir.",
+  skilled:"Talento de origem. Proficiência em qualquer combinação de três perícias ou ferramentas (marque as perícias na aba Ficha). Pode ser escolhido mais de uma vez.",
+  brawler:"Talento de origem. Golpe desarmado causa 1d4 + FOR de dano contundente, e você refaz 1s nesse dado. Usa armas improvisadas com proficiência. Empurrão: uma vez por turno, ao acertar um golpe desarmado com a ação de Ataque, também pode empurrar o alvo 1,5 m.",
+  tough:"Talento de origem. Seu máximo de PV aumenta em 2 por nível de personagem, agora e a cada nível novo (já somado no PV automático).",
+  asi:"Pré-requisito: nível 4+. +2 em um atributo ou +1 em dois (máximo 20). Pode ser escolhido várias vezes.",
+  actor:"Pré-requisito: nível 4+, CAR 13+. Personificação: disfarçado, tem vantagem em Enganação e Atuação para se passar por outra pessoa. Imitação: reproduz sons e vozes que já ouviu; quem escuta precisa passar num teste de Intuição (CD 8 + CAR + proficiência) para perceber.",
+  athlete:"Pré-requisito: nível 4+, FOR ou DES 13+. Ganha deslocamento de escalada igual ao normal. Levantar do Caído custa só 1,5 m de movimento. Faz saltos com corrida depois de se mover só 1,5 m.",
+  charger:"Pré-requisito: nível 4+, FOR ou DES 13+. Disparada melhorada: +3 m de deslocamento ao usar Disparada. Ataque de investida: se você se mover pelo menos 3 m em linha reta até o alvo e acertar um ataque corpo a corpo como parte da ação de Ataque, causa +1d8 de dano ou empurra o alvo 3 m (uma vez por turno).",
+  chef:"Pré-requisito: nível 4+. Proficiência com utensílios de cozinheiro. Refeição revigorante: num descanso curto, quem comer sua comida e gastar Dados de Vida recupera +1d8 PV. Petiscos: após um descanso longo, prepara petiscos (quantidade = bônus de proficiência); comer um é ação bônus e dá PV temporários iguais ao bônus de proficiência.",
+  crossbow:"Pré-requisito: nível 4+, DES 13+. Ignora a propriedade Recarga das bestas. Atirar de perto: não tem desvantagem ao atacar à distância com um inimigo a 1,5 m. Duas bestas: no ataque extra da propriedade Leve com uma besta, soma o modificador de atributo ao dano.",
+  crusher:"Pré-requisito: nível 4+. Empurrar: uma vez por turno, ao causar dano contundente, move o alvo 1,5 m (até um tamanho maior que você). Crítico esmagador: num crítico com dano contundente, todos os ataques contra o alvo têm vantagem até o início do seu próximo turno.",
+  defduelist:"Pré-requisito: nível 4+, DES 13+. Reação: segurando uma arma com Acuidade, ao ser atingido por um ataque corpo a corpo, soma o bônus de proficiência à CA até o início do seu próximo turno; isso pode fazer o ataque errar.",
+  dualwield:"Pré-requisito: nível 4+, FOR ou DES 13+. Ao atacar com uma arma Leve, o ataque extra como ação bônus pode ser feito com uma arma sem a propriedade Leve (desde que não tenha Duas Mãos). Saca ou guarda duas armas de uma mão de uma só vez.",
+  durable:"Pré-requisito: nível 4+. Desafiar a morte: vantagem nos testes contra a morte. Recuperação rápida: ação bônus para gastar um Dado de Vida e se curar com ele.",
+  elemadept:"Pré-requisito: nível 4+, saber conjurar magias. Escolha ácido, frio, fogo, elétrico ou trovejante: suas magias ignoram resistência a esse dano, e cada 1 nos dados de dano desse tipo conta como 2. Pode ser escolhido de novo com outro tipo.",
+  feytouched:"Pré-requisito: nível 4+. Aprende Passo Nebuloso e uma magia de 1º círculo de adivinhação ou encantamento. Cada uma sai 1x sem gastar espaço por descanso longo, e você também pode conjurá-las com espaços. Conjura com o atributo que aumentou.",
+  grappler:"Pré-requisito: nível 4+, FOR ou DES 13+. Golpe e agarrão: ao acertar um golpe desarmado com a ação de Ataque, pode causar dano e agarrar no mesmo golpe (uma vez por turno). Vantagem nos ataques contra a criatura que você agarra. Arrastar alguém do seu tamanho ou menor não custa movimento extra.",
+  gwm:"Pré-requisito: nível 4+, FOR 13+. Golpe pesado: ao acertar com uma arma Pesada como parte da ação de Ataque, soma o bônus de proficiência ao dano. Investida feroz: no seu turno, ao fazer um crítico ou reduzir uma criatura a 0 PV com arma corpo a corpo, faz outro ataque com a mesma arma como ação bônus.",
+  heavilyarmored:"Pré-requisito: nível 4+, treinamento com armaduras médias. Ganha treinamento com armaduras pesadas.",
+  ham:"Pré-requisito: nível 4+, treinamento com armaduras pesadas. Usando armadura pesada, reduz o dano contundente, cortante e perfurante que sofre em um valor igual ao bônus de proficiência.",
+  leader:"Pré-requisito: nível 4+, SAB ou CAR 13+. Ao fim de um descanso curto ou longo, até seis criaturas a 9 m (pode incluir você) ganham PV temporários iguais ao seu nível + o modificador do atributo que aumentou.",
+  keenmind:"Pré-requisito: nível 4+, INT 13+. Proficiência numa perícia entre Arcanismo, História, Investigação, Natureza e Religião (ou especialização, se já for proficiente). Estudo rápido: faz a ação Estudar como ação bônus.",
+  lightlyarmored:"Pré-requisito: nível 4+. Ganha treinamento com armaduras leves e escudos.",
+  mageslayer:"Pré-requisito: nível 4+. Quebra-concentração: quem você atinge tem desvantagem no teste para manter Concentração. Mente protegida: ao falhar numa salvaguarda de INT, SAB ou CAR, pode transformá-la em sucesso (uma vez por descanso curto ou longo).",
+  martialtraining:"Pré-requisito: nível 4+. Ganha proficiência com armas marciais.",
+  mam:"Pré-requisito: nível 4+, treinamento com armaduras médias. Com armadura média, soma até +3 de DES à CA em vez de +2 (já calculado).",
+  modarmored:"Pré-requisito: nível 4+, treinamento com armaduras leves. Ganha treinamento com armaduras médias.",
+  mounted:"Pré-requisito: nível 4+. Golpe montado: vantagem em ataques contra criaturas sem montaria a 1,5 m da sua montaria e menores que ela. Salto de lado: a montaria ganha Evasão. Desviar: reação para fazer um ataque contra a montaria acertar você no lugar dela.",
+  observant:"Pré-requisito: nível 4+, INT ou SAB 13+. Proficiência numa perícia entre Intuição, Investigação e Percepção (ou especialização, se já for proficiente). Busca rápida: faz a ação Procurar como ação bônus.",
+  piercer:"Pré-requisito: nível 4+. Perfurar: uma vez por turno, ao causar dano perfurante, refaz um dos dados de dano e usa o novo resultado. Crítico aprimorado: num crítico com dano perfurante, rola um dado de dano extra.",
+  poisoner:"Pré-requisito: nível 4+. Seu dano de veneno ignora resistência. Proficiência com kit de venenos; em 1 hora prepara doses (quantidade = bônus de proficiência) para aplicar numa arma ou munição: o alvo faz salvaguarda de CON ou sofre 2d8 de veneno e fica Envenenado até o fim do seu próximo turno.",
+  polearm:"Pré-requisito: nível 4+, FOR ou DES 13+. Golpe com o cabo: ao atacar com bordão, lança ou arma Pesada com Alcance, faz um ataque com a outra ponta como ação bônus (1d4 contundente). Golpe reativo: faz ataque de oportunidade quando uma criatura entra no seu alcance.",
+  resilient:"Pré-requisito: nível 4+. Ganha proficiência nas salvaguardas do atributo que aumentou (já marcada).",
+  ritual:"Pré-requisito: nível 4+, INT, SAB ou CAR 13+. Aprende magias de ritual de 1º círculo (quantidade = bônus de proficiência), sempre preparadas, que você conjura como ritual. Ritual rápido: uma vez por descanso longo, conjura uma delas no tempo normal sem gastar espaço.",
+  sentinel:"Pré-requisito: nível 4+, FOR ou DES 13+. Guardião: reação para atacar uma criatura a 1,5 m que usa Desengajar ou que ataca outro alvo que não você. Parar: quem você acerta com ataque de oportunidade fica com deslocamento 0 pelo resto do turno.",
+  shadowtouched:"Pré-requisito: nível 4+. Aprende Invisibilidade e uma magia de 1º círculo de ilusão ou necromancia. Cada uma sai 1x sem gastar espaço por descanso longo e também pode ser conjurada com espaços.",
+  sharpshooter:"Pré-requisito: nível 4+, DES 13+. Ignora meia cobertura e três quartos de cobertura com armas à distância. Sem desvantagem ao atacar a longa distância. Atirar de perto: sem desvantagem com um inimigo a 1,5 m.",
+  shieldmaster:"Pré-requisito: nível 4+, treinamento com escudos. Golpe de escudo: uma vez por turno, ao acertar um ataque corpo a corpo, empurra o alvo 1,5 m ou o derruba (salvaguarda de FOR). Interpor o escudo: numa salvaguarda de DES contra efeito que causa dano, reação para não sofrer nada se passar.",
+  skillexpert:"Pré-requisito: nível 4+. Proficiência numa perícia à escolha e especialização numa perícia em que já é proficiente.",
+  skulker:"Pré-requisito: nível 4+, DES 13+. Percepção às cegas de 3 m. Névoa da guerra: vantagem no teste de Furtividade ao se Esconder em combate. Atirador oculto: errar um ataque enquanto está escondido não revela sua posição.",
+  slasher:"Pré-requisito: nível 4+. Retardar: uma vez por turno, ao causar dano cortante, reduz em 3 m o deslocamento do alvo até o início do seu próximo turno. Crítico aprimorado: num crítico com dano cortante, o alvo tem desvantagem nos ataques até seu próximo turno.",
+  speedy:"Pré-requisito: nível 4+, DES ou CON 13+. +3 m de deslocamento. Disparada ignora terreno difícil. Ataques de oportunidade contra você têm desvantagem.",
+  spellsniper:"Pré-requisito: nível 4+, saber conjurar magias. Ignora meia cobertura e três quartos em ataques com magia. Magias de ataque com alcance de 3 m ou mais ganham +18 m de alcance. Sem desvantagem ao conjurar ataque à distância com inimigo a 1,5 m.",
+  telekinetic:"Pré-requisito: nível 4+. Mão Mágica invisível, sem componentes e com +9 m de alcance. Empurrão telecinético: ação bônus para mover 1,5 m uma criatura a 9 m (salvaguarda de FOR para resistir).",
+  telepathic:"Pré-requisito: nível 4+. Fala telepaticamente com qualquer criatura a 18 m. Detectar Pensamentos sempre preparada; sai 1x sem gastar espaço por descanso longo.",
+  warcaster:"Pré-requisito: nível 4+, saber conjurar magias. Vantagem nas salvaguardas de CON para manter Concentração. Magia reativa: o ataque de oportunidade pode ser uma magia de 1 ação contra aquela criatura. Faz componentes somáticos com armas ou escudo nas mãos.",
+  weaponmaster:"Pré-requisito: nível 4+. Domina a propriedade de maestria de um tipo de arma simples ou marcial em que é proficiente; pode trocar a escolha ao fim de um descanso longo.",
+  "fs-archery":"Estilo de luta (exige a característica Estilo de Luta). +2 nas jogadas de ataque com armas à distância.",
+  "fs-blind":"Estilo de luta. Percepção às cegas de 3 m: percebe criaturas próximas mesmo cego ou no escuro, se não estiverem escondidas.",
+  defense:"Estilo de luta. Usando armadura leve, média ou pesada, +1 na CA (já calculado).",
+  "fs-dueling":"Estilo de luta. Com uma arma corpo a corpo em uma mão e nenhuma outra arma, +2 nas rolagens de dano dela.",
+  "fs-gwf":"Estilo de luta. Com uma arma corpo a corpo de Duas Mãos ou Versátil segurada com as duas mãos, cada 1 ou 2 nos dados de dano conta como 3.",
+  "fs-intercept":"Estilo de luta. Reação, segurando escudo ou arma simples ou marcial: reduz em 1d10 + bônus de proficiência o dano que uma criatura a 1,5 m de você sofre.",
+  "fs-protection":"Estilo de luta. Reação, com escudo: quando uma criatura ataca um aliado a 1,5 m, impõe desvantagem a esse ataque e aos demais contra ele até o início do seu próximo turno.",
+  "fs-thrown":"Estilo de luta. Saca a arma de Arremesso como parte do ataque e causa +2 de dano com ela em ataques à distância.",
+  "fs-twf":"Estilo de luta. No ataque extra da propriedade Leve, soma o modificador de atributo ao dano.",
+  "fs-unarmed":"Estilo de luta. Golpe desarmado causa 1d6 + FOR (1d8 com as duas mãos livres). No início do seu turno, causa 1d4 contundente em quem você estiver agarrando.",
+  "boon-prowess":"Dádiva épica (nível 19+, atributo até 30). Mira infalível: uma vez por turno, ao errar um ataque, pode transformá-lo em acerto.",
+  "boon-dimension":"Dádiva épica (nível 19+). Passos sumidos: logo depois de usar a ação de Ataque ou de Magia, teleporta-se até 9 m para um espaço que veja.",
+  "boon-energy":"Dádiva épica (nível 19+). Resistência a dois tipos entre ácido, frio, fogo, elétrico, necrótico, veneno, psíquico, radiante e trovejante. Redirecionar: reação ao sofrer um deles para forçar outra criatura a 18 m a uma salvaguarda de DES ou sofrer 2d12 + CON desse tipo.",
+  "boon-fate":"Dádiva épica (nível 19+). Destino moldado: quando você ou uma criatura a 18 m faz um teste de d20, rola 2d4 e soma ou subtrai do resultado; volta ao rolar iniciativa ou num descanso curto ou longo.",
+  "boon-fortitude":"Dádiva épica (nível 19+). +40 no máximo de PV. Uma vez por turno, ao recuperar PV, recupera também o seu modificador de CON.",
+  "boon-offense":"Dádiva épica (nível 19+). Seu dano contundente, cortante e perfurante ignora resistência. Num 20 natural, causa dano extra igual ao atributo que aumentou.",
+  "boon-recovery":"Dádiva épica (nível 19+). Recuperação final: ao cair a 0 PV sem morrer, volta com metade do máximo (1x por descanso longo). Reserva de dez d10 de cura: ação bônus para gastar quantos quiser e se curar.",
+  "boon-skill":"Dádiva épica (nível 19+). Proficiência em todas as perícias e especialização em uma delas.",
+  "boon-speed":"Dádiva épica (nível 19+). +9 m de deslocamento. Fuga: ação bônus para Desengajar e encerrar Agarrado em você.",
+  "boon-recall":"Dádiva épica (nível 19+). Magia gratuita: ao conjurar com um espaço de 1º a 4º círculo, role 1d4; se sair o círculo do espaço, ele não é gasto.",
+  "boon-night":"Dádiva épica (nível 19+). Fundir-se às sombras: na penumbra ou escuridão, ação bônus para ficar Invisível até agir. Forma sombria: na penumbra ou escuridão, resistência a todo dano exceto psíquico e radiante.",
+  "boon-truesight":"Dádiva épica (nível 19+). Visão verdadeira de 18 m: vê no escuro mágico, vê o invisível, nota ilusões e a forma real de metamorfos."
+};
+const FEAT_TEXT_14 = {
+  asi:"Na edição 2014, é o que você ganha nos níveis de Aumento no Valor de Atributo: +2 em um atributo ou +1 em dois (máximo 20). Trocar por um talento é regra opcional.",
+  actor:"Vantagem em Enganação e Atuação ao se passar por outra pessoa. Imita a fala de alguém ou sons de criaturas que já ouviu; quem escuta percebe com Intuição contra a sua Enganação.",
+  alert14:"+5 na iniciativa (já incluído). Não pode ser surpreendido enquanto estiver consciente. Criaturas que você não vê não ganham vantagem nos ataques contra você.",
+  athlete:"Levantar do Caído custa só 1,5 m. Escalar não custa movimento extra. Faz saltos com corrida depois de se mover só 1,5 m.",
+  charger:"Ao usar Disparada, pode usar a ação bônus para um ataque corpo a corpo (+5 de dano) ou para empurrar 3 m, se tiver se movido pelo menos 3 m em linha reta logo antes.",
+  crossbowexp:"Ignora a propriedade Recarga das bestas com que é proficiente. Sem desvantagem ao atacar à distância com inimigo a 1,5 m. Ao atacar com uma arma de uma mão, faz um ataque com besta de mão carregada como ação bônus.",
+  defduel:"Pré-requisito: DES 13. Reação, empunhando uma arma com Acuidade em que é proficiente: soma o bônus de proficiência à CA contra um ataque corpo a corpo que o atingiria.",
+  dualwield:"+1 de CA empunhando uma arma corpo a corpo em cada mão. Luta com duas armas mesmo que não sejam Leves. Saca ou guarda duas armas de uma mão de uma vez.",
+  delver:"Vantagem em Percepção e Investigação para achar portas secretas. Vantagem em salvaguardas contra armadilhas e resistência ao dano delas. Procura armadilhas viajando em ritmo normal.",
+  durable:"Ao gastar Dados de Vida, cura no mínimo o dobro do modificador de CON (mínimo 2) por dado.",
+  eladept:"Pré-requisito: conjurar ao menos uma magia. Escolha ácido, frio, fogo, elétrico ou trovejante: suas magias ignoram resistência a ele, e cada 1 nos dados de dano desse tipo conta como 2. Pode ser escolhido de novo com outro tipo.",
+  grappler:"Pré-requisito: FOR 13. Vantagem nos ataques contra quem você agarra. Ação para tentar imobilizá-lo: com sucesso, vocês dois ficam Contidos até o agarrão acabar.",
+  gwm:"No seu turno, ao fazer um crítico ou reduzir uma criatura a 0 PV com arma corpo a corpo, faz um ataque corpo a corpo como ação bônus. Com uma arma Pesada em que é proficiente, pode aceitar −5 no ataque para causar +10 de dano.",
+  healer14:"Ao estabilizar uma criatura com kit de curandeiro, ela também recupera 1 PV. Ação: gasta um uso do kit para curar 1d6 + 4 + o número máximo de Dados de Vida da criatura (cada uma só 1x por descanso curto ou longo).",
+  heavyarm:"Pré-requisito: proficiência com armaduras médias. Ganha proficiência com armaduras pesadas.",
+  ham:"Pré-requisito: proficiência com armaduras pesadas. Usando armadura pesada, reduz em 3 o dano contundente, cortante e perfurante de armas não mágicas.",
+  inspleader:"Pré-requisito: CAR 13. Discurso de 10 minutos: até seis criaturas a 9 m (pode incluir você) ganham PV temporários iguais ao seu nível + CAR. Cada criatura só recebe de novo após um descanso curto ou longo.",
+  keenmind:"Sempre sabe onde fica o norte e quantas horas faltam para o nascer ou o pôr do sol. Lembra com precisão de tudo o que viu ou ouviu no último mês.",
+  lightarm:"Ganha proficiência com armaduras leves.",
+  linguist:"Aprende três idiomas. Cria cifras escritas; decifrá-las exige teste de INT (CD = seu valor de INT + proficiência) ou magia.",
+  lucky14:"3 pontos de sorte por descanso longo. Gaste um para rolar um d20 extra num ataque, teste ou salvaguarda seu e escolher qual usar, ou num ataque contra você e escolher o dado do atacante.",
+  mageslayer:"Reação: ataque corpo a corpo contra uma criatura a 1,5 m que conjura uma magia. Quem você fere tem desvantagem na salvaguarda para manter concentração. Vantagem em salvaguardas contra magias conjuradas por criaturas a 1,5 m.",
+  magicinit14:"Escolha bardo, bruxo, clérigo, druida, feiticeiro ou mago: aprende dois truques e uma magia de 1º círculo dessa classe. A magia sai 1x sem gastar espaço por descanso longo, usando o atributo de conjuração da classe escolhida.",
+  martialadept:"Aprende duas manobras do Mestre de Batalha (CD 8 + proficiência + FOR ou DES) e ganha um dado de superioridade d6, que volta num descanso curto ou longo.",
+  mam:"Pré-requisito: proficiência com armaduras médias. Armadura média não dá desvantagem em Furtividade e permite somar até +3 de DES à CA (já calculado).",
+  mobile:"+3 m de deslocamento. Disparada ignora terreno difícil. Quem você ataca corpo a corpo não pode fazer ataque de oportunidade contra você nesse turno, acertando ou não.",
+  modarm:"Pré-requisito: proficiência com armaduras leves. Ganha proficiência com armaduras médias e escudos.",
+  mounted:"Vantagem em ataques corpo a corpo contra criaturas sem montaria menores que a sua montaria. Pode fazer com que ataques contra a montaria acertem você. A montaria ganha Evasão.",
+  observant:"Lê lábios de quem você vê falando num idioma que conhece. +5 em Percepção e Investigação passivas.",
+  polearm:"Com glaive, alabarda, bordão ou lança, faz um ataque com a outra ponta como ação bônus (1d4 contundente). Faz ataque de oportunidade quando uma criatura entra no seu alcance.",
+  resilient:"Ganha proficiência nas salvaguardas do atributo que aumentou (já marcada).",
+  ritualcaster:"Pré-requisito: INT ou SAB 13. Livro de rituais com duas magias rituais de 1º círculo de uma classe. Conjura-as só como ritual e pode copiar outras rituais dessa classe que encontrar (até metade do seu nível).",
+  savage14:"Uma vez por turno, ao rolar o dano de uma arma corpo a corpo, rola de novo os dados e usa o total que preferir.",
+  sentinel:"Quem você acerta com ataque de oportunidade fica com deslocamento 0 pelo resto do turno. Desengajar não evita seus ataques de oportunidade. Reação para atacar uma criatura a 1,5 m que ataca outra que não você.",
+  sharpshooter:"Sem desvantagem a longa distância. Ignora meia cobertura e três quartos. Com arma à distância em que é proficiente, pode aceitar −5 no ataque para causar +10 de dano.",
+  shieldmaster:"Ao usar a ação de Ataque, ação bônus para empurrar 1,5 m com o escudo. Soma o bônus do escudo em salvaguardas de DES contra efeitos que miram só você. Se passar numa salvaguarda de DES para metade do dano, reação para não sofrer nada.",
+  skilled14:"Proficiência em qualquer combinação de três perícias ou ferramentas.",
+  skulker:"Pré-requisito: DES 13. Pode se esconder com apenas camuflagem leve. Errar um ataque à distância escondido não revela sua posição. Penumbra não dá desvantagem em Percepção visual.",
+  spellsniper:"Pré-requisito: conjurar ao menos uma magia. Dobra o alcance das magias com jogada de ataque. Ignora meia cobertura e três quartos. Aprende um truque de ataque de uma classe à escolha.",
+  brawler14:"Proficiência com armas improvisadas. Golpe desarmado causa 1d4. Ao acertar com golpe desarmado ou arma improvisada, pode tentar agarrar como ação bônus.",
+  tough:"Seu máximo de PV aumenta em 2 por nível de personagem (já somado no PV automático).",
+  warcaster:"Pré-requisito: conjurar ao menos uma magia. Vantagem para manter concentração ao sofrer dano. Faz componentes somáticos com armas ou escudo nas mãos. O ataque de oportunidade pode ser uma magia de 1 ação contra aquela criatura.",
+  weaponmaster14:"Proficiência com quatro armas simples ou marciais à escolha.",
+  artinit:"Aprende um truque e uma magia de 1º círculo de artífice; a magia sai 1x sem gastar espaço por descanso longo (INT). Proficiência com uma ferramenta de artesão, que serve de foco. (Tasha)",
+  chef:"Proficiência com utensílios de cozinheiro. Num descanso curto, se cozinhar, até 4 + proficiência criaturas que gastarem Dados de Vida recuperam +1d8. Em 1 hora faz petiscos (quantidade = proficiência) que dão PV temporários iguais à proficiência como ação bônus. (Tasha)",
+  crusher:"Uma vez por turno, ao causar dano contundente, move o alvo 1,5 m (até um tamanho maior que você). Num crítico contundente, ataques contra o alvo têm vantagem até seu próximo turno. (Tasha)",
+  eldadept:"Pré-requisito: Conjuração ou Magia de Pacto. Aprende uma invocação mística de bruxo, respeitando os pré-requisitos de nível; pode trocá-la ao subir de nível. (Tasha)",
+  feytouched:"Aprende Passo Nebuloso e uma magia de 1º círculo de adivinhação ou encantamento. Cada uma sai 1x sem gastar espaço por descanso longo e também com espaços. (Tasha)",
+  fightinit:"Pré-requisito: proficiência com uma arma marcial. Aprende um estilo de luta do guerreiro; pode trocá-lo ao ganhar um Aumento no Valor de Atributo. (Tasha)",
+  gunner:"Proficiência com armas de fogo. Ignora a propriedade Recarga delas. Sem desvantagem ao atirar com inimigo a 1,5 m. (Tasha)",
+  metaadept:"Pré-requisito: Conjuração ou Magia de Pacto. Aprende duas opções de Metamagia e ganha 2 pontos de feitiçaria só para usá-las (voltam num descanso longo). (Tasha)",
+  piercer:"Uma vez por turno, ao causar dano perfurante, refaz um dos dados de dano. Num crítico perfurante, rola um dado de dano extra. (Tasha)",
+  poisoner:"Seu dano de veneno ignora resistência. Aplica veneno numa arma como ação bônus. Proficiência com kit de venenos; em 1 hora prepara doses que causam 2d8 de veneno e Envenenado (salvaguarda de CON CD 14). (Tasha)",
+  shadowtouched:"Aprende Invisibilidade e uma magia de 1º círculo de ilusão ou necromancia. Cada uma sai 1x sem gastar espaço por descanso longo e também com espaços. (Tasha)",
+  skillexpert:"Proficiência numa perícia e especialização numa perícia em que já é proficiente. (Tasha)",
+  slasher:"Uma vez por turno, ao causar dano cortante, reduz em 3 m o deslocamento do alvo até seu próximo turno. Num crítico cortante, o alvo tem desvantagem nos ataques até seu próximo turno. (Tasha)",
+  telekinetic:"Mão Mágica invisível, sem componentes e com +9 m de alcance. Ação bônus para empurrar ou puxar 1,5 m uma criatura a 9 m (salvaguarda de FOR para resistir). (Tasha)",
+  telepathic:"Fala telepaticamente com criaturas a 18 m. Detectar Pensamentos 1x sem gastar espaço por descanso longo. (Tasha)",
+  giftchromatic:"Ação bônus: toca uma arma, que causa +1d4 de dano ácido, frio, fogo, elétrico ou veneno por 1 minuto (1x por descanso longo). Reação ao sofrer um desses danos: ganha resistência a ele (usos = proficiência por descanso longo). (Fizban)",
+  giftgem:"Reação quando uma criatura a 3 m causa dano a você: ela faz salvaguarda de FOR ou sofre 2d8 de força e é empurrada 3 m (usos = proficiência por descanso longo). (Fizban)",
+  giftmetallic:"Aprende Curar Ferimentos, 1x sem gastar espaço por descanso longo. Reação quando você ou uma criatura a 1,5 m é atacada: asas protetoras somam a proficiência à CA (usos = proficiência por descanso longo). (Fizban)",
+  bountiful:"Pré-requisito: halfling. Reação quando um aliado a 9 m tira 1 natural num ataque, teste ou salvaguarda: ele rola de novo. Você não usa Sortudo até o fim do seu próximo turno. (Xanathar)",
+  dragonfear:"Pré-requisito: draconato. No lugar da Arma de Sopro, ruge: criaturas à escolha a 9 m fazem salvaguarda de SAB (CD 8 + CAR + proficiência) ou ficam Amedrontadas por 1 minuto. (Xanathar)",
+  dragonhide:"Pré-requisito: draconato. Sem armadura, CA = 13 + DES. Garras retráteis: golpe desarmado causa 1d4 + FOR cortante. (Xanathar)",
+  drowmagic:"Pré-requisito: elfo drow. Detectar Magia à vontade. Levitação e Dissipar Magia 1x cada sem gastar espaço por descanso longo (CAR). (Xanathar)",
+  dwarffort:"Pré-requisito: anão. Ao usar a ação Esquivar, gasta um Dado de Vida para se curar. (Xanathar)",
+  elvenacc:"Pré-requisito: elfo ou meio-elfo. Com vantagem num ataque que usa DES, INT, SAB ou CAR, rola um terceiro d20 e fica com o maior. (Xanathar)",
+  fadeaway:"Pré-requisito: gnomo. Reação ao sofrer dano: fica Invisível até o fim do seu próximo turno ou até atacar, causar dano ou forçar uma salvaguarda. 1x por descanso curto. (Xanathar)",
+  feytele:"Pré-requisito: alto elfo. Fala, lê e escreve Silvestre. Passo Nebuloso 1x sem gastar espaço por descanso curto (INT). (Xanathar)",
+  phlegethos:"Pré-requisito: tiefling. Refaz 1s no dano de fogo das suas magias. Ao conjurar magia que causa fogo, fica envolto em chamas até seu próximo turno: luz e 1d4 de fogo em quem acertá-lo corpo a corpo. (Xanathar)",
+  infernalcon:"Pré-requisito: tiefling. Resistência a frio e veneno; vantagem em salvaguardas contra Envenenado. (Xanathar)",
+  orcfury:"Pré-requisito: meio-orc. 1x por descanso curto, ao acertar com arma simples ou marcial, rola um dado de dano extra. Ao usar Resistência Implacável, faz um ataque com arma como reação. (Xanathar)",
+  prodigy:"Pré-requisito: humano, meio-elfo ou meio-orc. Proficiência numa perícia, numa ferramenta e num idioma, e especialização numa perícia em que é proficiente. (Xanathar)",
+  secondchance:"Pré-requisito: halfling. Reação quando uma criatura que você vê o acerta: ela rola o ataque de novo. 1x por descanso curto ou até rolar iniciativa. (Xanathar)",
+  squat:"Pré-requisito: anão ou raça Pequena. +1,5 m de deslocamento. Proficiência em Acrobacia ou Atletismo. Vantagem para escapar de agarrões. (Xanathar)",
+  woodelfmagic:"Pré-requisito: elfo da floresta. Um truque de druida; Passos Longos e Passos sem Rastro 1x cada sem gastar espaço por descanso longo (SAB). (Xanathar)",
+  "fs-archery":"Estilo de luta (exige a característica Estilo de Luta). +2 nas jogadas de ataque com armas à distância.",
+  defense:"Estilo de luta. Usando armadura, +1 na CA (já calculado).",
+  "fs-dueling":"Estilo de luta. Com uma arma corpo a corpo em uma mão e nenhuma outra arma, +2 de dano.",
+  "fs-gwf14":"Estilo de luta. Com uma arma corpo a corpo de Duas Mãos ou Versátil em duas mãos, ao tirar 1 ou 2 num dado de dano, rola esse dado de novo e fica com o novo resultado.",
+  "fs-protection":"Estilo de luta. Com escudo, reação para impor desvantagem a um ataque contra um aliado a 1,5 m de você.",
+  "fs-twf":"Estilo de luta. Soma o modificador de atributo ao dano do ataque com a segunda arma.",
+  "fs-blind":"Estilo de luta. Percepção às cegas de 3 m: percebe criaturas próximas mesmo cego ou no escuro, se não estiverem escondidas. (Tasha)",
+  "fs-intercept":"Estilo de luta. Reação, com escudo ou arma: reduz em 1d10 + proficiência o dano que um aliado a 1,5 m sofre. (Tasha)",
+  "fs-superior":"Estilo de luta. Aprende uma manobra do Mestre de Batalha e ganha um dado de superioridade d6, que volta num descanso curto. (Tasha)",
+  "fs-thrown":"Estilo de luta. Saca a arma de arremesso como parte do ataque e causa +2 de dano com ela. (Tasha)",
+  "fs-unarmed":"Estilo de luta. Golpe desarmado causa 1d6 + FOR (1d8 com as duas mãos livres). No início do turno, 1d4 contundente em quem você agarra. (Tasha)",
+  "fs-blessed":"Estilo de luta do paladino: aprende dois truques de clérigo (CAR), que contam como magias de paladino. (Tasha)",
+  "fs-druidic":"Estilo de luta do patrulheiro: aprende dois truques de druida (SAB), que contam como magias de patrulheiro. (Tasha)"
+};
+
+/* ================= ARMAS, ARMADURAS E CONDIÇÕES: DESCRIÇÕES ================= */
+const WEAPON_DESC = {
+  club:"Porrete de madeira simples e barato. Por ser Leve, combina com uma segunda arma na outra mão.",
+  dagger:"Lâmina curta e versátil: usa FOR ou DES, é Leve e pode ser arremessada. Boa arma reserva para qualquer personagem.",
+  greatclub:"Porrete pesado de duas mãos; o maior dano entre as armas simples corpo a corpo.",
+  handaxe:"Machado pequeno que pode ser arremessado. Leve, ótima para quem luta com duas armas usando Força.",
+  javelin:"Lança leve feita para arremesso; dá alcance de 9 m a quem luta com Força.",
+  lighthammer:"Martelo pequeno, Leve e arremessável.",
+  mace:"Bastão com cabeça de metal; arma simples de uma mão que deixa a outra livre para escudo ou foco.",
+  quarterstaff:"Cajado de madeira. Versátil: com as duas mãos o dano sobe para 1d8. Clássico de monges e conjuradores.",
+  sickle:"Lâmina curva de colheita; Leve.",
+  spear:"Lança simples: pode ser arremessada e, com as duas mãos, causa 1d8.",
+  dart:"Dardo pequeno de arremesso com Acuidade; usa DES e cabe às dezenas na bolsa.",
+  lightcrossbow:"Besta de duas mãos com bom dano para uma arma simples, mas a Recarga limita a um disparo por ação.",
+  shortbow:"Arco compacto de duas mãos; dispara sem desvantagem até 24 m.",
+  sling:"Funda de couro para pedras ou balas; leve, barata e silenciosa.",
+  battleaxe:"Machado de uma mão; Versátil, causa 1d10 com as duas mãos.",
+  flail:"Bola cravejada presa a um cabo por corrente.",
+  glaive:"Lâmina presa a uma haste longa. Alcance: ataca inimigos a 3 m, mantendo-os longe.",
+  greataxe:"Machado enorme de duas mãos; o maior dado de dano corpo a corpo (1d12). Favorito dos bárbaros.",
+  greatsword:"Espada de duas mãos; 2d6 dá dano alto e mais constante que um único dado grande.",
+  halberd:"Machado com ponta numa haste longa; Alcance de 3 m e dano alto.",
+  lance:"Lança de cavalaria; Alcance de 3 m. Feita para ser usada montado.",
+  longsword:"A espada clássica: uma mão com escudo, ou duas mãos para 1d10.",
+  maul:"Martelo de guerra gigante de duas mãos; 2d6 de dano contundente.",
+  morningstar:"Maça com cravos; dano perfurante.",
+  pike:"Haste muito longa com ponta de aço; Alcance de 3 m.",
+  rapier:"Espada fina de estocada com Acuidade: 1d8 usando DES, a melhor opção de uma mão para quem é ágil.",
+  scimitar:"Lâmina curva leve com Acuidade; ótima para lutar com duas armas usando DES.",
+  shortsword:"Espada curta com Acuidade e Leve; a favorita de ladinos e de quem luta com duas lâminas.",
+  trident:"Tridente; pode ser arremessado e usado com as duas mãos.",
+  warhammer:"Martelo de guerra de uma mão; Versátil, dano contundente.",
+  warpick:"Picareta de guerra; ponta feita para furar armaduras.",
+  whip:"Chicote com Acuidade e Alcance de 3 m; dano baixo, mas ataca de longe.",
+  blowgun:"Zarabatana; causa sempre 1 de dano. Útil para aplicar venenos.",
+  handcrossbow:"Besta pequena de uma mão, usada por ladinos e espiões.",
+  heavycrossbow:"Besta grande e pesada: 1d10 a até 30 m, mas Recarga limita a um disparo por ação.",
+  longbow:"Arco longo: o maior alcance entre as armas comuns (45/180 m). Favorito de arqueiros.",
+  musket:"Arma de fogo de duas mãos: 1d12, mas Recarga. Só em mesas que usam armas de fogo.",
+  pistol:"Arma de fogo de uma mão: 1d10 com Recarga. Só em mesas que usam armas de fogo."
+};
+const PROP_INFO = {
+  "Acuidade":"Usa FOR ou DES, o que for maior, tanto no ataque quanto no dano.",
+  "Leve":"Ao atacar com ela na ação de Ataque, pode fazer um ataque extra com outra arma Leve na outra mão (como ação bônus). Esse ataque extra não soma o modificador ao dano, a menos que seja negativo.",
+  "Arremesso":"Pode ser arremessada para um ataque à distância, usando o mesmo atributo do ataque corpo a corpo. Alcance normal/longo: além do normal, o ataque tem desvantagem.",
+  "Munição":"Precisa de munição (flechas, virotes, balas); pegá-la faz parte do ataque. Depois da luta, recupera metade da munição gasta. Além do alcance normal, desvantagem.",
+  "Recarga":"Só dispara uma vez por ação, ação bônus ou reação, mesmo que você tenha ataques extras.",
+  "Duas Mãos":"Precisa das duas mãos para atacar.",
+  "Duas Mãos (exceto montado)":"Precisa das duas mãos, exceto quando você está montado.",
+  "Versátil":"Pode ser usada com uma ou duas mãos; com as duas, o dano usa o dado maior entre parênteses.",
+  "Pesada":"Desvantagem nos ataques se sua FOR (corpo a corpo) ou DES (à distância) for menor que 13.",
+  "Alcance":"Ataca criaturas a até 3 m em vez de 1,5 m, inclusive em ataques de oportunidade.",
+  "Especial":"Desvantagem ao atacar um alvo a 1,5 m de você. Precisa das duas mãos quando você não está montado."
+};
+const PROP_INFO_14 = {
+  "Leve":"Ao atacar com uma arma Leve numa mão, pode usar a ação bônus para atacar com outra arma Leve na outra mão. Esse ataque não soma o modificador ao dano, a menos que seja negativo.",
+  "Pesada":"Criaturas Pequenas têm desvantagem nos ataques com ela."
+};
+const W14_PROPS = { warpick:[], lance:["Alcance","Especial"] };
+function wProps(w){ return ED === "2014" && W14_PROPS[w.k] ? W14_PROPS[w.k] : w.props; }
+const CAT_NAME = { simple:"Arma simples", martial:"Arma marcial" }, KIND_NAME = { melee:"corpo a corpo", ranged:"à distância" };
+function weaponInfo(w, c){
+  const props = wProps(w);
+  const li = props.map(p => {
+    const t = (ED === "2014" && PROP_INFO_14[p]) || PROP_INFO[p]; if (!t) return "";
+    const extra = p === "Versátil" && w.vers ? ` (${w.vers})` : (p === "Arremesso" || p === "Munição") && w.rng ? ` (${w.rng})` : "";
+    return `<li><b>${esc(p)}${esc(extra)}</b>: ${esc(t)}</li>`;
+  });
+  const abil = props.includes("Acuidade") ? "FOR ou DES (o maior)" : w.kind === "ranged" ? "DES" : "FOR";
+  li.unshift(`<li><b>Como rolar</b>: ataque = d20 + ${abil} + proficiência (se você for proficiente); dano = ${esc(w.dmg)} + o mesmo modificador. Num 20 natural, os dados de dano dobram.</li>`);
+  if (ED === "2024" && MASTERY_INFO[w.mastery]) {
+    const has = c && hasMastery(c);
+    li.push(`<li><b>Maestria: ${esc(MASTERY_INFO[w.mastery][0])}</b>: ${esc(MASTERY_INFO[w.mastery][1])}${has ? "" : " Só para quem tem Maestria em Armas (bárbaro, guerreiro, ladino, paladino, patrulheiro) ou o talento Mestre de Armas."}</li>`);
+  }
+  return `<details class="info"><summary>Como funciona</summary><p>${esc(WEAPON_DESC[w.k] || "")} ${CAT_NAME[w.cat]} ${KIND_NAME[w.kind]}; dano ${esc(w.dmg)} ${esc(w.type)}.</p><ul>${li.join("")}</ul></details>`;
+}
+const ARMOR_DESC = {
+  padded:"Camadas de tecido acolchoado. Barata, mas faz barulho e atrapalha a Furtividade.",
+  leather:"Peitoral e ombreiras de couro endurecido em óleo.",
+  studded:"Couro reforçado com rebites de metal; a melhor armadura leve.",
+  hide:"Peles e couros grossos; armadura média simples e barata.",
+  chainshirt:"Camisa de anéis de metal usada por baixo da roupa; não atrapalha a Furtividade.",
+  scale:"Casaco de couro coberto de escamas de metal sobrepostas.",
+  breastplate:"Peitoral de metal ajustado ao tronco; boa CA sem prejudicar a Furtividade.",
+  halfplate:"Placas que cobrem quase todo o corpo; a melhor armadura média, mas barulhenta.",
+  ringmail:"Couro com anéis de metal costurados; a mais simples das pesadas.",
+  chainmail:"Malha de anéis entrelaçados com acolchoado por baixo.",
+  splint:"Tiras verticais de metal rebitadas sobre couro.",
+  plate:"Placas de metal que cobrem o corpo inteiro; a maior CA entre as armaduras comuns.",
+  shield:"Carregado numa mão: +2 na CA. Só se usa um escudo por vez."
+};
+function armorInfo(a){
+  const li = [];
+  if (a.type === "shield") li.push("<li><b>CA</b>: +2 somado à sua CA enquanto estiver empunhado.</li>", "<li><b>Colocar ou tirar</b>: custa uma ação.</li>");
+  else {
+    li.push(`<li><b>CA</b>: ${a.ac}${a.cap === null ? " + modificador de DES inteiro" : a.cap ? " + modificador de DES até +" + a.cap + " (+3 com o talento Mestre de Armadura Média)" : "; a DES não conta"}.</li>`);
+    li.push(`<li><b>Vestir e tirar</b>: ${{ light:"1 minuto para vestir e 1 para tirar", medium:"5 minutos para vestir e 1 para tirar", heavy:"10 minutos para vestir e 5 para tirar" }[a.type]}.</li>`);
+    if (a.str) li.push(`<li><b>Força mínima ${a.str}</b>: com FOR menor, seu deslocamento cai 3 m.</li>`);
+    if (a.stealth) li.push("<li><b>Furtividade</b>: desvantagem em testes de Furtividade usando esta armadura.</li>");
+  }
+  li.push("<li><b>Sem treinamento</b>: desvantagem em testes, salvaguardas e ataques que usam FOR ou DES, e você não consegue conjurar magias.</li>");
+  return `<details class="info"><summary>Como funciona</summary><p>${esc(ARMOR_DESC[a.k] || "")}</p><ul>${li.join("")}</ul></details>`;
+}
+function itemInfo(it){
+  if (it.kind === "weapon" && it.ref) { const w = WEAPONS.find(x => x.k === it.ref); return w ? weaponInfo(w, ch()) : ""; }
+  if ((it.kind === "armor" || it.kind === "shield") && it.ref) { const a = ARMORS.find(x => x.k === it.ref); return a ? armorInfo(a) : ""; }
+  return "";
+}
+function atkInfo(c, a){
+  let w = null;
+  if (a.itemId) { const it = c.items.find(i => i.id === a.itemId); if (it && it.ref) w = WEAPONS.find(x => x.k === it.ref); }
+  if (!w) { const n = normTxt(a.name); w = WEAPONS.find(x => normTxt(x.n) === n || normTxt(x.en) === n); }
+  return w ? weaponInfo(w, c) : "";
+}
+const CONDITION_INFO = {
+  "Agarrado":["Deslocamento 0. Termina se quem agarra ficar Incapacitado ou se algo o afastar do alcance dele.", " Seus ataques contra outros alvos que não quem agarra têm desvantagem, e quem agarra pode arrastar você."],
+  "Amedrontado":["Desvantagem em testes de atributo e ataques enquanto a fonte do medo estiver à vista. Não pode se aproximar dela por vontade própria.", ""],
+  "Atordoado":["Incapacitado. Falha automaticamente em salvaguardas de FOR e DES, e ataques contra você têm vantagem.", ""],
+  "Caído":["Só pode rastejar, ou gastar metade do deslocamento para se levantar. Seus ataques têm desvantagem. Ataques contra você a 1,5 m têm vantagem; de mais longe, desvantagem.", ""],
+  "Cego":["Não enxerga e falha em testes que dependem da visão. Seus ataques têm desvantagem e ataques contra você têm vantagem.", ""],
+  "Contido":["Deslocamento 0. Seus ataques e salvaguardas de DES têm desvantagem, e ataques contra você têm vantagem.", ""],
+  "Enfeitiçado":["Não pode atacar quem o enfeitiçou nem mirá-lo com efeitos nocivos. Essa criatura tem vantagem em testes sociais com você.", ""],
+  "Envenenado":["Desvantagem em jogadas de ataque e testes de atributo.", ""],
+  "Incapacitado":["Não pode fazer ações nem reações.", " Também não faz ações bônus, perde a Concentração, não fala e tem desvantagem na iniciativa."],
+  "Inconsciente":["Incapacitado e Caído; larga o que segura e não percebe o entorno. Falha em salvaguardas de FOR e DES; ataques contra você têm vantagem, e acertos a 1,5 m são críticos.", ""],
+  "Invisível":["Não pode ser visto sem magia ou sentido especial. Seus ataques têm vantagem; ataques contra você, desvantagem.", " Também tem vantagem na iniciativa e não é alvo de efeitos que exigem ver você."],
+  "Paralisado":["Incapacitado, não se move nem fala. Falha em salvaguardas de FOR e DES; ataques contra você têm vantagem, e acertos a 1,5 m são críticos.", ""],
+  "Petrificado":["Transformado em pedra: Incapacitado, peso multiplicado por 10, não envelhece. Ataques contra você têm vantagem; falha em salvaguardas de FOR e DES; resistência a todo dano e imune a veneno e doença.", ""],
+  "Surdo":["Não ouve e falha em testes que dependem da audição.", ""]
+};
+const condText = n => { const x = CONDITION_INFO[n]; return x ? x[0] + (ED === "2024" ? x[1] : "") : ""; };
+function conditionsInfo(c){
+  const exh = ED === "2014"
+    ? "Níveis cumulativos: 1, desvantagem em testes de atributo; 2, deslocamento pela metade; 3, desvantagem em ataques e salvaguardas; 4, PV máximo pela metade; 5, deslocamento 0; 6, morte. Um descanso longo com comida e água tira 1 nível."
+    : "Cada nível dá −2 em todos os testes de d20 e −1,5 m de deslocamento (já aplicado nas rolagens). No nível 6, morte. Um descanso longo tira 1 nível.";
+  const act = c.conditions.filter(n => CONDITION_INFO[n]);
+  return (act.length ? `<ul class="cond-on">${act.map(n => `<li><b>${esc(n)}</b>: ${esc(condText(n))}</li>`).join("")}</ul>` : "") +
+    `<details class="info"><summary>O que cada condição faz</summary><ul>${CONDITIONS.map(n => `<li><b>${esc(n)}</b>: ${esc(condText(n))}</li>`).join("")}<li><b>Exaustão</b>: ${esc(exh)}</li></ul></details>`;
+}
+
+/* ================= ENTRE EDIÇÕES: talentos, raças e antecedentes ================= */
+const FEAT_OLD_TEXT = {};
+for (const f of FEATS_24) { FEAT_OLD_TEXT["24:" + f.k] = f.text; if (FEAT_TEXT_24[f.k]) f.text = FEAT_TEXT_24[f.k]; }
+for (const f of FEATS_14) { FEAT_OLD_TEXT["14:" + f.k] = f.text; if (FEAT_TEXT_14[f.k]) f.text = FEAT_TEXT_14[f.k]; }
+for (const k in ORIGIN_FEATS) if (typeof ORIGIN_FEATS[k][1] === "string" && FEAT_TEXT_24[k]) ORIGIN_FEATS[k][1] = FEAT_TEXT_24[k].replace(/^Talento de origem\. /, "");
+const FX = { "2024": null, "2014": null };
+function fBase(k){ return String(k || "").replace(/^e(14|24):/, ""); }
+function fxEd(){ return ED === "2014" ? "2024" : "2014"; }
+function FEATS_X(){
+  const e = fxEd();
+  return FX[e] || (FX[e] = (e === "2024" ? FEATS_24 : FEATS_14).filter(f => f.k !== "asi").map(f => Object.assign({}, f, { k: (e === "2024" ? "e24:" : "e14:") + f.k, xed: e })));
+}
+function FEAT_CATS_X(){ return (ED === "2014" ? FEAT_CATS_24 : FEAT_CATS_14).map(([k, l]) => ["x:" + k, l]); }
+function featFind(k){ return FEATS.find(x => x.k === k) || FEATS_X().find(x => x.k === k); }
+function featLabel(f){ return f.n + (f.xed ? ` (${f.xed})` : ""); }
+// atualiza o texto dos talentos já salvos que ainda estão com o resumo antigo
+function upgradeFeatTexts(c){
+  for (const f of c.feats || []) {
+    if (f.src !== "Talento" || !f.featKey || f.tv) continue;
+    const k = f.featKey, ed = /^e14:/.test(k) ? "14" : /^e24:/.test(k) ? "24" : (c.ed === "2014" ? "14" : "24");
+    const list = ed === "14" ? FEATS_14 : FEATS_24, x = list.find(y => y.k === fBase(k)), old = FEAT_OLD_TEXT[ed + ":" + fBase(k)];
+    if (!x || !old) continue;
+    const head = old + ` (${x.en})`;
+    if (typeof f.text === "string" && f.text.startsWith(head)) f.text = x.text + ` (${x.en})` + f.text.slice(head.length);
+    f.tv = 2;
+  }
+  return c;
+}
+
+// raças do 2014 que não existem no 2024: entram como "legado" (aumentos de atributo vêm do antecedente)
+const LEGACY_NOTE = [1,"Raça legada (D&D 2014)","Usada com as regras de 2024: os aumentos de atributo vêm do antecedente, e os demais traços seguem o livro original. Combine com o mestre."];
+for (const k of Object.keys(SPECIES_14)) if (!SPECIES_24[k]) {
+  const s = SPECIES_14[k];
+  SPECIES_24[k] = Object.assign({}, s, { legacy:true, asi:undefined, traits:[LEGACY_NOTE].concat(s.traits) });
+  if (LINEAGES_14[k]) LINEAGES_24[k] = { label: LINEAGES_14[k].label, opts: Object.fromEntries(Object.entries(LINEAGES_14[k].opts).map(([n, o]) => [n, Object.assign({}, o, { asi:undefined })])) };
+}
+for (const [sp, subs] of [["Elfo", ["Eladrin","Elfo do Mar","Shadar-kai"]], ["Gnomo", ["Gnomo das Profundezas"]]])
+  for (const n of subs) { const o = LINEAGES_14[sp].opts[n]; if (o && LINEAGES_24[sp]) LINEAGES_24[sp].opts[n + " (2014)"] = Object.assign({}, o, { asi:undefined, legacy:true }); }
+for (const [a, v] of Object.entries(SPECIES_ALIASES_14)) if (!SPECIES_ALIASES_24[a] && SPECIES_24[v[0]] && SPECIES_24[v[0]].legacy) SPECIES_ALIASES_24[a] = v;
+Object.assign(SPECIES_ALIASES_24, { "eladrin":["Elfo","Eladrin (2014)"], "elfo do mar":["Elfo","Elfo do Mar (2014)"], "shadar-kai":["Elfo","Shadar-kai (2014)"], "shadar kai":["Elfo","Shadar-kai (2014)"], "svirfneblin":["Gnomo","Gnomo das Profundezas (2014)"], "gnomo das profundezas":["Gnomo","Gnomo das Profundezas (2014)"] });
+function legacyOK(c){ return ED === "2014" || !!(SPECIES[c.species] || {}).legacy; }
+function speciesOptions(cur){
+  const all = Object.keys(SPECIES), main = all.filter(k => !SPECIES[k].legacy), leg = all.filter(k => SPECIES[k].legacy);
+  const o = k => `<option ${k === cur ? "selected" : ""}>${esc(k)}</option>`;
+  return main.map(o).join("") + (leg.length ? `<optgroup label="Raças do D&amp;D 2014 (legado)">${leg.map(o).join("")}</optgroup>` : "");
+}
+
+// antecedentes da outra edição
+for (const [k, b] of Object.entries(BACKGROUNDS_24)) if (!BACKGROUNDS_14[k]) { const x = [[], "", b[2], b[3], "", ""]; x.x = "2024"; x.of = b; BACKGROUNDS_14[k] = x; }
+for (const [k, b] of Object.entries(BACKGROUNDS_14)) if (!BACKGROUNDS_24[k] && !b.x) { const x = [ANY6, "", b[2], b[3], b[4], b[5]]; x.x = "2014"; BACKGROUNDS_24[k] = x; }
+function bgOptions(cur){
+  const all = Object.keys(BACKGROUNDS), main = all.filter(k => !BACKGROUNDS[k].x), oth = all.filter(k => BACKGROUNDS[k].x);
+  const o = k => `<option ${k === cur ? "selected" : ""}>${esc(k)}</option>`;
+  return `<optgroup label="${ED === "2014" ? "D&amp;D 2014" : "D&amp;D 2024"}">${main.map(o).join("")}</optgroup>` + (oth.length ? `<optgroup label="Do ${ED === "2014" ? "D&amp;D 2024" : "D&amp;D 2014"}">${oth.map(o).join("")}</optgroup>` : "");
+}
+function bgOriginName(bg){ const k = bg && bg.of ? featKeyOf(bg.of[1]) : ""; return k && ORIGIN_FEATS[k] ? ORIGIN_FEATS[k][0] : ""; }
+// passo do antecedente no assistente 2024, para antecedentes do 2014
+function bg111Pick(d){
+  const pr = CLASS_PRIO[d.cls] || ANY6;
+  return `<div class="grid2">${[0,1,2].map(i => fld("+1 em", selAbil("bgP" + i, ANY6, d["bgP" + i] || pr[i]))).join("")}</div>`;
+}
+function bgXNote(d, bg){
+  const origin = FEATS_24.filter(f => f.cat === "origin");
+  return `<p class="small"><b>${esc(bg[4])}:</b> ${esc(bg[5])}</p>
+    <p class="muted small">Antecedente do D&amp;D 2014 usado com as regras de 2024: os aumentos de atributo vão nos atributos que você escolher, e você ganha um talento de origem à escolha.</p>` +
+    fld("Talento de origem", `<select name="bgFeat" data-desc="bgf_">${origin.map(f => `<option value="${f.k}" ${f.k === (d.bgFeat || "alert") ? "selected" : ""}>${esc(f.n)}</option>`).join("")}</select>`) +
+    `<p class="muted small" id="bgf_desc">${esc((origin.find(f => f.k === (d.bgFeat || "alert")) || origin[0]).text)}</p>`;
+}
+window.__featsReady = true;
+for (const id in store.chars) upgradeFeatTexts(store.chars[id]);
 
 /* ================= DADOS 3D =================
    Os resultados continuam sorteados por die(); a animação só mostra os dados rolando e parando na face sorteada. */
@@ -5043,7 +5447,7 @@ function skillBonus(c, s){ const lv = c.skills[s[0]] || 0; return abilMod(c, s[2
 function saveBonus(c, k){ return abilMod(c, k) + (c.saves[k] ? prof(c.level) : 0); }
 function hitDie(c){ return c.hdOverride || (CLASSES[c.cls] || CLASSES.Outra)[0]; }
 function spellAbil(c){ return c.spell.abil || "int"; }
-function initTotal(c){ return abilMod(c, "dex") + (+c.initBonus || 0) + (c.featKeys.includes("alert") ? prof(c.level) : 0) + (c.featKeys.includes("alert14") ? 5 : 0) + (ED === "2014" && (SPECIES[c.species] || {}).initProf ? prof(c.level) : 0); }
+function initTotal(c){ return abilMod(c, "dex") + (+c.initBonus || 0) + (c.featKeys.includes("alert") ? prof(c.level) : 0) + (c.featKeys.includes("alert14") ? 5 : 0) + (legacyOK(c) && (SPECIES[c.species] || {}).initProf ? prof(c.level) : 0); }
 
 function speciesLabel(c){ return !c.lineage ? c.species : c.lineage.startsWith(c.species) || c.lineage.includes(" ") && c.lineage.toLowerCase().includes(c.species.toLowerCase()) ? c.lineage : `${c.species} (${c.lineage})`; }
 function initials(n){ return (String(n || "?").trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("") || "?").toUpperCase(); }
@@ -5170,6 +5574,7 @@ function vCombate(c){
         <div class="item-h"><span class="t">${esc(a.name || "Ataque")}</span>
           <button class="iconbtn" data-act="atk-edit" data-id="${a.id}">${ic("edit","Editar ataque")}</button></div>
         <div class="meta">${[a.dmgType, a.mastery ? "Maestria: " + a.mastery : "", a.notes].filter(Boolean).map(esc).join(". ")}</div>
+        ${atkInfo(c, a)}
         <div class="acts">
           <button class="btn gold" data-act="atk-hit" data-id="${a.id}">Acerto ${sg(b.hit)}</button>
           ${dt ? `<button class="btn" data-act="atk-dmg" data-id="${a.id}">Dano ${esc(dt)}</button>` : ""}
@@ -5187,9 +5592,10 @@ function vCombate(c){
           <div class="stepper"><button data-act="exh" data-d="-1" aria-label="Diminuir exaustão">−</button><output>${c.exhaustion}</output><button data-act="exh" data-d="1" aria-label="Aumentar exaustão">+</button></div>
         </div>
       </div>
-      ${c.exhaustion ? `<p class="small" style="color:var(--red);margin:8px 0 0">${c.exhaustion >= 6 ? "Exaustão 6: o personagem morre." : `−${2*c.exhaustion} em todos os testes de d20 (já aplicado nas rolagens) e −${1.5*c.exhaustion} m de deslocamento.`}</p>` : ""}
+      ${c.exhaustion ? `<p class="small" style="color:var(--red);margin:8px 0 0">${c.exhaustion >= 6 ? "Exaustão 6: o personagem morre." : ED === "2014" ? ["", "Desvantagem em testes de atributo.", "Desvantagem em testes de atributo; deslocamento pela metade.", "Desvantagem em testes, ataques e salvaguardas; deslocamento pela metade.", "Desvantagem em testes, ataques e salvaguardas; deslocamento e PV máximo pela metade.", "Desvantagem em testes, ataques e salvaguardas; deslocamento 0 e PV máximo pela metade."][c.exhaustion] + " (Não é aplicado automaticamente nas rolagens.)" : `−${2*c.exhaustion} em todos os testes de d20 (já aplicado nas rolagens) e −${1.5*c.exhaustion} m de deslocamento.`}</p>` : ""}
       <h3>Condições</h3>
-      <div class="chips">${CONDITIONS.map(n => `<button class="chip" data-act="tog-cond" data-n="${esc(n)}" aria-pressed="${c.conditions.includes(n)}">${n}</button>`).join("")}</div>
+      <div class="chips">${CONDITIONS.map(n => `<button class="chip" data-act="tog-cond" data-n="${esc(n)}" title="${esc(condText(n))}" aria-pressed="${c.conditions.includes(n)}">${n}</button>`).join("")}</div>
+      ${conditionsInfo(c)}
     </div>
   </section>
 
@@ -5284,6 +5690,7 @@ function vItens(c){
           <button class="iconbtn" data-act="it-edit" data-id="${it.id}">${ic("edit","Editar item")}</button>
         </div>
         ${it.notes ? `<div class="meta">${esc(it.notes)}</div>` : ""}
+        ${itemInfo(it)}
         ${itemActs(c, it)}
       </div>`).join("") : `<div class="empty">Nenhum item ainda. Toque em <b>Catálogo</b> para escolher armas, armaduras e equipamento, ou em <b>Personalizado</b> para criar um item seu.</div>`}
     </div>
@@ -5335,12 +5742,12 @@ function renderCatList(){
   if (catTab === "weapons") {
     for (const grp of [["simple","melee","Armas simples corpo a corpo"],["simple","ranged","Armas simples à distância"],["martial","melee","Armas marciais corpo a corpo"],["martial","ranged","Armas marciais à distância"]]) {
       const ws = WEAPONS.filter(w => w.cat === grp[0] && w.kind === grp[1] && match(w.n, w.en));
-      if (ws.length) rows.push(`<div class="lvlh">${grp[2]}</div>` + ws.map(w => catRow("w:" + w.k, w.n, w.en, weaponText(w) + (weaponProf(c, w) ? "" : " Você não é proficiente."))).join(""));
+      if (ws.length) rows.push(`<div class="lvlh">${grp[2]}</div>` + ws.map(w => catRow("w:" + w.k, w.n, w.en, weaponText(w) + (weaponProf(c, w) ? "" : " Você não é proficiente."), weaponInfo(w, c))).join(""));
     }
   } else if (catTab === "armor") {
     for (const [t, l] of [["light","Leves"],["medium","Médias"],["heavy","Pesadas"],["shield","Escudo"]]) {
       const as = ARMORS.filter(a => a.type === t && match(a.n, a.en));
-      if (as.length) rows.push(`<div class="lvlh">${l}</div>` + as.map(a => catRow("a:" + a.k, a.n, a.en, armorText(a))).join(""));
+      if (as.length) rows.push(`<div class="lvlh">${l}</div>` + as.map(a => catRow("a:" + a.k, a.n, a.en, armorText(a), armorInfo(a))).join(""));
     }
   } else {
     const gs = GEAR.filter(g => match(g.n));
@@ -5352,7 +5759,7 @@ function armorText(a){
   if (a.type === "shield") return "+2 na CA.";
   return `CA ${a.ac}${a.cap === null ? " + DES" : a.cap ? " + DES (máx. " + a.cap + ")" : ""}.${a.str ? " Exige FOR " + a.str + " (senão −3 m de deslocamento)." : ""}${a.stealth ? " Desvantagem em Furtividade." : ""}`;
 }
-const catRow = (k, n, en, txt) => `<div class="item"><div class="item-h"><span class="t">${esc(n)}${en && en !== n ? ` <span class="muted small" style="font-weight:500">${esc(en)}</span>` : ""}</span><button class="btn sm gold" data-act="cat-add" data-k="${esc(k)}">Adicionar</button></div>${txt ? `<div class="meta">${esc(txt)}</div>` : ""}</div>`;
+const catRow = (k, n, en, txt, more) => `<div class="item"><div class="item-h"><span class="t">${esc(n)}${en && en !== n ? ` <span class="muted small" style="font-weight:500">${esc(en)}</span>` : ""}</span><button class="btn sm gold" data-act="cat-add" data-k="${esc(k)}">Adicionar</button></div>${txt ? `<div class="meta">${esc(txt)}</div>` : ""}${more || ""}</div>`;
 function addFromCatalog(k, btn){
   const c = ch(), [t, ref] = [k.slice(0, 1), k.slice(2)];
   let msg = "";
@@ -5375,30 +5782,34 @@ function addFromCatalog(k, btn){
   if (btn) { btn.textContent = msg + " ✓"; btn.classList.remove("gold"); btn.classList.add("green"); setTimeout(() => { if (btn.isConnected) { btn.textContent = "Adicionar"; btn.classList.remove("green"); btn.classList.add("gold"); } }, 1600); }
 }
 function dlgFeatPicker(){
-  featQ = ""; if (!FEAT_CATS.some(t => t[0] === featTab)) featTab = FEAT_CATS[0][0];
+  featQ = ""; if (!FEAT_CATS.concat(FEAT_CATS_X()).some(t => t[0] === featTab)) featTab = FEAT_CATS[0][0];
   openDlg(`<h2>Escolher talento</h2>
-    <div class="chips" style="margin:6px 0 10px">${FEAT_CATS.map(([k, l]) => `<button class="chip ins" data-act="feat-tab" data-k="${k}" aria-pressed="${featTab === k}">${l}</button>`).join("")}</div>
+    <p class="chips-lbl">Talentos do ${ED_LABEL[ED]}</p>
+    <div class="chips" style="margin:2px 0 6px">${FEAT_CATS.map(([k, l]) => `<button class="chip ins" data-act="feat-tab" data-k="${k}" aria-pressed="${featTab === k}">${l}</button>`).join("")}</div>
+    <p class="chips-lbl">Outra edição: ${ED_LABEL[fxEd()]}</p>
+    <div class="chips" style="margin:2px 0 10px">${FEAT_CATS_X().map(([k, l]) => `<button class="chip ins" data-act="feat-tab" data-k="${k}" aria-pressed="${featTab === k}">${l}</button>`).join("")}</div>
     <label class="sr" for="featQ">Buscar talento</label><input id="featQ" placeholder="Buscar (português ou inglês)" value="${esc(featQ)}" autocomplete="off" style="width:100%;border:1.5px solid var(--line);border-radius:10px;background:var(--surface2);padding:9px 11px;min-height:46px">
     <div id="featList" class="list" style="margin-top:10px"></div>
-    <p class="muted small">${ED === "2014" ? "Confira os pré-requisitos nos livros. Na edição 2014, talentos substituem um Aumento no Valor de Atributo (regra opcional); os raciais exigem a raça indicada." : "Confira os pré-requisitos no Livro do Jogador. Talentos gerais pedem nível 4+, e dádivas épicas, nível 19+."}</p>
+    <p class="muted small">Talentos da outra edição aparecem com a etiqueta do ano; combine com o mestre antes de usar. ${ED === "2014" ? "Confira os pré-requisitos nos livros. Na edição 2014, talentos substituem um Aumento no Valor de Atributo (regra opcional); os raciais exigem a raça indicada." : "Confira os pré-requisitos no Livro do Jogador. Talentos gerais pedem nível 4+, e dádivas épicas, nível 19+."}</p>
     <div class="acts"><button type="button" class="btn gold" data-act="dlg-close">Pronto</button></div>`);
   renderFeatList();
 }
 function renderFeatList(){
   const el = document.getElementById("featList"); if (!el) return;
   const c = ch(), q = normTxt(featQ);
-  const fs = FEATS.filter(f => (q ? true : f.cat === featTab) && (!q || normTxt(f.n).includes(q) || normTxt(f.en).includes(q)));
+  const pool = q ? FEATS.concat(FEATS_X()) : featTab.startsWith("x:") ? FEATS_X().filter(f => f.cat === featTab.slice(2)) : FEATS.filter(f => f.cat === featTab);
+  const fs = pool.filter(f => !q || normTxt(f.n).includes(q) || normTxt(f.en).includes(q));
   el.innerHTML = fs.map(f => {
     const has = c.feats.some(x => x.featKey === f.k) || c.featKeys.includes(f.k);
     const ab = f.abil === "asi" ? "" : f.abil ? `+1 em ${f.abil.length === 6 ? "qualquer atributo" : f.abil.map(k => ABN[k]).join(" ou ")}. ` : "";
-    return `<div class="item"><div class="item-h"><span class="t">${esc(f.n)} <span class="muted small" style="font-weight:500">${esc(f.en)}</span></span>
+    return `<div class="item"><div class="item-h"><span class="t">${esc(f.n)}${f.xed ? `<span class="tag ed">${f.xed}</span>` : ""} <span class="muted small" style="font-weight:500">${esc(f.en)}</span></span>
       <button class="btn sm ${has && f.k !== "asi" ? "" : "gold"}" data-act="feat-add" data-k="${f.k}">${has && f.k !== "asi" ? "Já tem" : "Adicionar"}</button></div>
       <div class="meta">${esc(ab + f.text)}</div></div>`;
   }).join("") || `<div class="empty">Nenhum talento encontrado.</div>`;
 }
 function addFeat(k){
-  const c = ch(), f = FEATS.find(x => x.k === k); if (!f) return;
-  const feat = { id: uid(), src: "Talento", lvl: c.level, name: f.n, text: f.text + ` (${f.en})`, featKey: f.k };
+  const c = ch(), f = featFind(k); if (!f) return;
+  const feat = { id: uid(), src: "Talento", lvl: c.level, name: featLabel(f), tv: 2, text: f.text + ` (${f.en})`, featKey: f.k };
   c.feats.push(feat);
   if (!f.abil) { save(); render(); renderFeatList(); const b = dlgBody.querySelector(`[data-act="feat-add"][data-k="${k}"]`); if (b) { b.textContent = "Adicionado ✓"; b.classList.remove("gold"); } return; }
   const max = f.cat === "boon" ? 30 : 20, opts = f.abil === "asi" ? ANY6 : f.abil;
@@ -5413,7 +5824,7 @@ function addFeat(k){
       else if (f.abil === "asi") { if (o.a1 === o.a2) { dlgError("Escolha dois atributos diferentes."); return; } done.push(`+${inc(o.a1, 1)} ${ABN[o.a1]}`, `+${inc(o.a2, 1)} ${ABN[o.a2]}`); }
       else done.push(`+${inc(o.a1, 1)} ${ABN[o.a1]}`);
       feat.text += ` Aplicado: ${done.join(", ")}.`;
-      if (f.k === "resilient") c.saves[o.a1] = true;
+      if (fBase(f.k) === "resilient") c.saves[o.a1] = true;
       save(); closeDlg(); render();
       showToast({ label: f.n, total: "✓", detail: `Talento adicionado. ${done.join(", ")} aplicado.` });
     });
@@ -6015,3 +6426,5 @@ setTimeout(() => dice3d.warm(), 1200);
 </script>
 </body>
 </html>
+
+</body></html>
